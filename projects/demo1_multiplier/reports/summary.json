@@ -1,0 +1,15 @@
+{
+  "passed": false,
+  "attempts": [
+    {
+      "passed": false,
+      "category": "dependency",
+      "detail": "simulation dependencies are missing",
+      "tests": null,
+      "failures": null,
+      "log": "/home/enovo/cocotb/projects/demo1_multiplier/reports/attempt_1.log",
+      "results_xml": "/home/enovo/cocotb/projects/demo1_multiplier/reports/results.xml",
+      "returncode": 127
+    }
+  ]
+}

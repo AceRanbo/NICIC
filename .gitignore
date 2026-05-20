@@ -1,0 +1,14 @@
+.agents/
+.codex/
+.comate/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Simulator/build outputs
+sim_build/
+
+# Local editor and OS metadata
+.DS_Store
+.vscode/
+.idea/

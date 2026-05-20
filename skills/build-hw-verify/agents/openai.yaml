@@ -1,0 +1,4 @@
+interface:
+  display_name: "Build HW Verify"
+  short_description: "Automate RTL design and cocotb verification"
+  default_prompt: "Use $build-hw-verify to create and verify an RTL design from a natural language requirement."

@@ -1,0 +1,10 @@
+Environment check:
+  [OK] python: /home/enovo/miniconda3/bin/python3 (3.13.9)
+  [MISSING] cocotb: ModuleNotFoundError: No module named 'cocotb'
+  [MISSING] cocotb runner: ModuleNotFoundError: No module named 'cocotb'
+  [MISSING] iverilog: not found in PATH
+  [MISSING] vvp: not found in PATH
+
+Install or activate dependencies:
+  pip install cocotb
+  conda install -c conda-forge iverilog -y
