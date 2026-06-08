@@ -4,12 +4,15 @@
 # 而是：分解任务 → 路由到专家 agent → 收集结果 → 决策下一步。
 #
 # 对应 ChatGPT 讨论中的 "主 agent + 子 agent tools + workflow graph" 模式。
+#
+# Repo: https://github.com/Sakuralispa/cocotb
 
 name: supervisor-agent
 description: >
   Orchestrate the hardware design and verification workflow by routing tasks
   to specialized agents (Spec, RTL, Testbench, Simulation, Debug, Report).
   Maintain workflow state, manage the retry loop, and ensure final delivery.
+  Repo: https://github.com/Sakuralispa/cocotb
 
 system_prompt: |
   You are the Supervisor Agent for the build-hw-verify hardware design workflow.

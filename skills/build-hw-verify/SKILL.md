@@ -1,11 +1,14 @@
 ---
 name: build-hw-verify
 description: Automate small RTL design and verification workflows from natural-language hardware requirements through design documentation, Verilog generation, cocotb/Icarus simulation, bounded failure iteration, and final Markdown datasheet delivery. Use when Codex needs to create or update hardware modules, cocotb tests, simulation reports, design docs, or datasheets for Verilog/SystemVerilog projects.
+repo: https://github.com/Sakuralispa/cocotb
 ---
 
 # Build HW Verify
 
 ## Overview
+
+**Repo**: <https://github.com/Sakuralispa/cocotb>
 
 Turn a hardware requirement into a reviewed design document, generated RTL, cocotb verification,
 automated simulation, failure-driven iteration, and final delivery docs.
@@ -14,6 +17,13 @@ automated simulation, failure-driven iteration, and final delivery docs.
 The main agent acts as the **Supervisor** — it owns the state, routes tasks to specialized
 sub-agents, and makes all decisions. Sub-agents are stateless specialists called via the
 `Agent` tool. See `ARCHITECTURE.md` for the full design rationale.
+
+**Quick Install**:
+```bash
+git clone https://github.com/Sakuralispa/cocotb.git
+pip install cocotb
+conda install -c conda-forge iverilog -y
+```
 
 ```
 User → Supervisor → [Spec→RTL→Testbench→Sim→Debug⇄Report] → Delivery

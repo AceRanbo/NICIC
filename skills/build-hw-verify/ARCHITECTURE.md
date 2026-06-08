@@ -1,5 +1,7 @@
 # build-hw-verify 多 Agent 协作架构
 
+> Repo: <https://github.com/Sakuralispa/cocotb>
+
 ## 1. 架构选型
 
 基于 "主 agent 控制子 agent + graph workflow" 模式。这与 ChatGPT 讨论的结论一致：
