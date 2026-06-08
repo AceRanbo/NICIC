@@ -8,19 +8,11 @@
 User → Supervisor → [Spec → RTL → Testbench → Sim → Debug ⇄ Report] → 交付
 ```
 
-## 安装为 Codex Skill
+## 安装
 
-```bash
-# 克隆到 Codex 的 skills 目录
-git clone https://github.com/Sakuralispa/cocotb.git ~/.codex/skills/build-hw-verify
-```
+将本仓库克隆到 Codex skills 目录（全局）或项目内（repo-local），入口是 `skills/build-hw-verify/SKILL.md`。
 
-或者克隆到项目内作为 repo-local skill：
-
-```bash
-git clone https://github.com/Sakuralispa/cocotb.git
-# skills/build-hw-verify/ 目录即 skill 本体
-```
+仓库地址：`https://github.com/Sakuralispa/cocotb`
 
 ## Skill 包含什么
 
