@@ -10,9 +10,13 @@ User → Supervisor → [Spec → RTL → Testbench → Sim → Debug ⇄ Report
 
 ## 安装
 
-将本仓库克隆到 Codex skills 目录（全局）或项目内（repo-local），入口是 `skills/build-hw-verify/SKILL.md`。
+直接把本仓库链接丢给 AI：
 
-仓库地址：`https://github.com/Sakuralispa/cocotb`
+```
+https://github.com/Sakuralispa/cocotb
+```
+
+AI 会自己克隆并安装为 Codex Skill。
 
 ## Skill 包含什么
 
