@@ -1,4 +1,13 @@
+# Codex Skill 元数据 — build-hw-verify
+#
+# 多 Agent 协作架构:
+#   Supervisor (主控) + 6 个专家 Agent (Spec/RTL/Testbench/Simulation/Debug/Report)
+#   调用方式: agents-as-tools (最稳定模式)
+#   工作流: 有向图 + 有限重试回边
+#
+# 参考: ARCHITECTURE.md (设计原理), workflow.yaml (状态机定义)
+
 interface:
   display_name: "Build HW Verify"
-  short_description: "Automate RTL design and cocotb verification"
-  default_prompt: "Use $build-hw-verify to create and verify an RTL design from a natural language requirement."
+  short_description: "Multi-agent RTL design and cocotb verification — Supervisor orchestrates Spec, RTL, Testbench, Simulation, Debug, and Report agents"
+  default_prompt: "Use $build-hw-verify to create and verify an RTL design from a natural language requirement. The Supervisor agent will orchestrate specialized sub-agents for each phase."

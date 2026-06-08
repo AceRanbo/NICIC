@@ -1,0 +1,127 @@
+# Workflow Graph — build-hw-verify 状态机定义
+#
+# 这是整个多 Agent 协作的图定义。Supervisor 按此图驱动流程。
+# 每个节点 = 一个状态，每条边 = 状态转换条件。
+#
+# 图类型: Directed Acyclic Graph (with retry back-edges)
+
+name: build-hw-verify-workflow
+version: "1.0.0"
+
+states:
+  RECEIVED:
+    description: "用户需求已收到，尚未分析"
+    on_enter: []
+    transitions:
+      - to: SPEC_DRAFT
+        trigger: "supervisor spawns Spec Agent"
+
+  SPEC_DRAFT:
+    description: "Spec Agent 已输出 spec.json，等待用户确认"
+    on_enter:
+      - "展示 spec.json 给用户"
+      - "标注不确定字段"
+    transitions:
+      - to: SPEC_APPROVED
+        trigger: "user approves spec"
+      - to: SPEC_DRAFT
+        trigger: "user requests changes"
+        action: "revise spec per user feedback"
+
+  SPEC_APPROVED:
+    description: "用户已确认，可以生成代码"
+    on_enter:
+      - "write spec.json to project directory"
+    transitions:
+      - to: CODE_GEN
+        trigger: "simple generated operation (add/sub/mul/and/or/xor)"
+        action: "run hw_flow.py init-project"
+      - to: CODE_GEN
+        trigger: "complex or custom design"
+        action: "spawn RTL Agent → spawn Testbench Agent → write files"
+
+  CODE_GEN:
+    description: "RTL + Testbench 已生成到项目目录"
+    on_enter: []
+    transitions:
+      - to: SIM_RUNNING
+        trigger: "always"
+        action: "run hw_flow.py doctor"
+
+  SIM_RUNNING:
+    description: "仿真正在执行"
+    on_enter:
+      - "hw_flow.py simulate --project <dir> --timeout 60 --max-retries 1"
+      - "read reports/summary.json"
+    transitions:
+      - to: SIM_PASSED
+        trigger: "sim_result.passed == true"
+      - to: SIM_FAILED
+        trigger: "sim_result.passed == false"
+      - to: BLOCKED
+        trigger: "sim_result.category == 'dependency'"
+
+  SIM_PASSED:
+    description: "仿真通过，生成文档"
+    on_enter: []
+    transitions:
+      - to: REPORT_DONE
+        trigger: "always"
+        action: "spawn Report Agent"
+
+  SIM_FAILED:
+    description: "仿真失败，进入诊断"
+    on_enter:
+      - "spawn Debug Agent with log + rtl + testbench + spec"
+    transitions:
+      - to: CODE_GEN
+        trigger: "attempt < max_retries AND fix_target is code"
+        action: "apply Debug Agent code_changes via Edit tool"
+      - to: SPEC_DRAFT
+        trigger: "attempt < max_retries AND fix_target is spec"
+        action: "revise spec with user"
+      - to: DELIVERED
+        trigger: "attempt >= max_retries"
+        action: "deliver failure report with diagnosis"
+      - to: BLOCKED
+        trigger: "category == 'dependency'"
+
+  REPORT_DONE:
+    description: "设计文档和数据手册已生成"
+    on_enter:
+      - "write docs/design.md"
+      - "write docs/datasheet.md"
+    transitions:
+      - to: DELIVERED
+        trigger: "always"
+
+  BLOCKED:
+    description: "被阻塞，无法自动恢复"
+    on_enter:
+      - "report exact missing dependencies"
+      - "do NOT modify RTL or testbench"
+    transitions: []
+    terminal: true
+
+  DELIVERED:
+    description: "最终交付"
+    on_enter:
+      - "present design doc, RTL, testbench, datasheet, simulation summary"
+      - "state clearly: PASS / FAIL / BLOCKED"
+    transitions: []
+    terminal: true
+
+# 回边 (retry loop): SIM_FAILED → CODE_GEN 或 SIM_FAILED → SPEC_DRAFT
+# 这是图中唯一的循环，由 Supervisor 的 attempt 计数器控制边界
+
+retry_config:
+  default_max_retries: 3
+  stop_on_categories: [dependency]
+  escalate_on_repeat: true  # 同一失败两次 → 询问用户
+
+# Agent 调用配置
+agent_config:
+  mode: agents-as-tools        # 主控模式
+  concurrency: sequential       # 顺序执行 (各 agent 有依赖关系)
+  context_injection: minimal    # 每个 agent 只注入相关上下文
+  stateless_specialists: true   # 子 agent 不保留状态
