@@ -13,10 +13,10 @@ repo: https://github.com/Sakuralispa/cocotb
 Turn a hardware requirement into a reviewed design document, generated RTL, cocotb verification,
 automated simulation, failure-driven iteration, and final delivery docs.
 
-**Architecture**: Supervisor + specialized agents-as-tools + deterministic scripts.
+**Architecture**: Supervisor + specialized agents-as-tools + deterministic orchestrator.
 The main agent acts as the **Supervisor** — it owns the state, routes tasks to specialized
-sub-agents, and makes all decisions. Sub-agents are stateless specialists called via the
-`Agent` tool. See `ARCHITECTURE.md` for the full design rationale.
+sub-agents, and drives the loop via `orchestrator.py`. Sub-agents are stateless specialists
+called via the `Agent` tool. See `docs/ARCHITECTURE.md` for the full design rationale.
 
 **Quick Install**:
 ```bash
@@ -28,6 +28,40 @@ conda install -c conda-forge iverilog -y
 ```
 User → Supervisor → [Spec→RTL→Testbench→Sim→Debug⇄Report] → Delivery
                        ↑ agents-as-tools (stateless) ↑
+```
+
+## Directory Structure
+
+```
+skills/build-hw-verify/
+├── SKILL.md                     ← This file — skill definition & workflow
+├── skill.yaml                   ← Skill metadata (display name, description)
+├── workflow.yaml                ← State machine definition
+├── docs/                        ← Supplementary documentation
+│   ├── ARCHITECTURE.md
+│   └── VALIDATION.md
+├── agents/                      ← Specialist agent definitions (YAML)
+│   ├── spec-agent.yaml
+│   ├── rtl-agent.yaml
+│   ├── testbench-agent.yaml
+│   ├── simulation-agent.yaml
+│   ├── debug-agent.yaml
+│   ├── report-agent.yaml
+│   └── supervisor-agent.yaml
+├── schemas/                     ← JSON Schema for structured data
+│   └── spec.schema.json         ← Formal schema for spec.json
+├── templates/                   ← Jinja2 templates for code generation
+│   ├── rtl_top.v.j2
+│   ├── test_top.py.j2
+│   ├── design.md.j2
+│   └── datasheet.md.j2
+├── examples/                    ← Usage examples & agent templates
+│   ├── workflow_script_example.js
+│   └── agent_invocation_examples.md
+└── scripts/                     ← Deterministic tool layer
+    ├── hw_flow.py
+    ├── state.py
+    └── test_state.py
 ```
 
 ## Agent Inventory
@@ -165,6 +199,7 @@ failure_history:   [{attempt, category, fix_applied}, ...]
 ## JSON Spec
 
 Reference schema for `spec.json`. This is the single source of truth shared across all agents.
+The formal JSON Schema is at `schemas/spec.schema.json` — use it for validation and agent schema injection.
 
 ```json
 {
@@ -293,6 +328,9 @@ Simulation: <PASS/FAIL, test counts, log path>
 
 Output design.md and datasheet.md.
 ```
+
+Full workflow script example: `examples/workflow_script_example.js`
+Detailed per-agent invocation examples: `examples/agent_invocation_examples.md`
 
 ## Routing Decision Table
 

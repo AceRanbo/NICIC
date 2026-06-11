@@ -1,0 +1,53 @@
+{# Jinja2 template for the datasheet.
+   Context variables (pre-computed by hw_flow.py):
+     project_name  - str
+     module_name   - str
+     version       - str
+     owner         - str
+     hdl           - str, "verilog" or "systemverilog"
+     op_expression - str, e.g. "c = a * b"
+     signed        - str, "True" or "False"
+     port_table    - str, pre-formatted markdown port table rows
+     input_a       - str, first input port name
+     input_b       - str, second input port name
+     output_name   - str, output port name
+     op_label      - str, human-readable operation label
+#}
+# Datasheet: {{ project_name }}
+
+## Identification
+
+- Module: `{{ module_name }}`
+- Version: `{{ version }}`
+- Owner: `{{ owner }}`
+- HDL: `{{ hdl }}`
+
+## Features
+
+- Implements `{{ op_expression }}`
+- Combinational datapath
+- Signed mode: `{{ signed }}`
+- Cocotb verification included
+
+## Port Summary
+
+| Port | Direction | Width | Description |
+| --- | --- | ---: | --- |
+{{ port_table }}
+
+## Functional Description
+
+The module samples `{{ input_a }}` and `{{ input_b }}` continuously and drives `{{ output_name }}` with the {{ op_label }} result. No clock, reset, or handshake is required for the generated combinational implementation.
+
+## Timing
+
+- Propagation delay is implementation and synthesis target dependent.
+- The reference simulation checks output stability after a 1 ns cocotb timer step.
+
+## Verification
+
+Run:
+
+```bash
+python3 skills/build-hw-verify/scripts/hw_flow.py simulate --project <project-dir> --timeout 60 --max-retries 3
+```

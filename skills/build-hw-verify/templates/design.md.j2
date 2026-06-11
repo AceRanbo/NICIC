@@ -1,0 +1,48 @@
+{# Jinja2 template for the design document.
+   Context variables (pre-computed by hw_flow.py):
+     project_name  - str, project name from metadata or module_name
+     description   - str, one-line description
+     port_table    - str, pre-formatted markdown port table rows
+     module_name   - str
+     language      - str, "verilog" or "systemverilog"
+     signed        - str, "True" or "False"
+     op_expression - str, e.g. "c = a * b"
+     latency       - str, "combinational" or cycle count
+     directed_count - int
+     random_count   - int
+     random_seed    - int
+#}
+# Design Document: {{ project_name }}
+
+## Summary
+
+{{ description }}
+
+## Interface
+
+| Port | Direction | Width |
+| --- | --- | ---: |
+{{ port_table }}
+
+## Behavior
+
+- Module name: `{{ module_name }}`
+- Language: `{{ language }}`
+- Signed arithmetic: `{{ signed }}`
+- Operation: `{{ op_expression }}`
+- Latency: `{{ latency }}`
+
+The output is the low-width representation defined by the output port. For the generated RTL this is implemented as a continuous assignment.
+
+## Verification Strategy
+
+- Directed tests: `{{ directed_count }}`
+- Random tests: `{{ random_count }}` with seed `{{ random_seed }}`
+- Expected model: Python reference expression in `tests/test_top.py`
+- Simulator target: Icarus Verilog through the cocotb Python runner
+
+## Acceptance Criteria
+
+- `hw_flow.py doctor` reports Python, cocotb, cocotb runner, `iverilog`, and `vvp` available.
+- `hw_flow.py simulate` exits with code 0.
+- `reports/results.xml` exists with total tests greater than 0 and zero failures.

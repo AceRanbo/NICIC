@@ -1,0 +1,18 @@
+{# Jinja2 template for generated Verilog RTL.
+   Context variables (pre-computed by hw_flow.py):
+     module_name  - str, Verilog module name
+     signed_kw    - str, " signed" or ""
+     ports        - list of port_lines (each is a pre-formatted string)
+     assign_expr  - str, the continuous assignment expression
+#}
+`timescale 1ns/1ps
+
+module {{ module_name }} (
+{%- for port_line in ports %}
+    {{ port_line }}
+{%- endfor %}
+);
+
+    assign {{ assign_expr }};
+
+endmodule

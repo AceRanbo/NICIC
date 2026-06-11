@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Tests for the orchestrator — deterministic workflow engine."""
+
+import json
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+_SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(_SCRIPTS))
+
+from state import BuildState, WorkflowPhase
+from orchestrator import Orchestrator
+
+
+# ==========================================================================
+# Orchestrator init
+# ==========================================================================
+
+
+def test_init_creates_state_and_project():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        project = Path(tmp) / "project"
+        orch = Orchestrator(state_path)
+        orch.init("test requirement", str(project), max_retries=5)
+
+        assert state_path.is_file()
+        loaded = BuildState.load(state_path)
+        assert loaded.user_requirement == "test requirement"
+        assert loaded.phase == WorkflowPhase.RECEIVED
+        assert loaded.max_retries == 5
+        assert loaded.project_dir == str(project)
+        assert project.is_dir()
+
+
+# ==========================================================================
+# Orchestrator advance
+# ==========================================================================
+
+
+def test_advance_to_spec_approved():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        spec_path = Path(tmp) / "spec.json"
+        spec_path.write_text(json.dumps({"module_name": "top", "operation": {"kind": "add"}}))
+
+        orch = Orchestrator(state_path)
+        orch.init("adder", str(Path(tmp) / "proj"))
+        orch.advance_to("spec_approved", spec_file=str(spec_path))
+
+        assert orch.state.phase == WorkflowPhase.SPEC_APPROVED
+        assert orch.state.spec_approved
+        assert orch.state.spec == {"module_name": "top", "operation": {"kind": "add"}}
+
+
+def test_advance_rejects_bad_phase():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        orch = Orchestrator(state_path)
+        orch.init("test", str(Path(tmp) / "proj"))
+        try:
+            orch.advance_to("nonexistent_phase")
+            assert False, "should have exited"
+        except SystemExit:
+            pass
+
+
+# ==========================================================================
+# Orchestrator run — AI gates
+# ==========================================================================
+
+
+def test_run_stops_at_received_for_spec_agent():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        orch = Orchestrator(state_path)
+        orch.init("make me a multiplier", str(Path(tmp) / "proj"))
+
+        result = orch.run()
+        assert result["action"] == "spawn_agent"
+        assert result["agent"] == "Spec Agent"
+        assert result["phase"] == "received"
+        assert "multiplier" in result["context"]["requirement"]
+
+
+def test_run_stops_at_spec_draft_for_approval():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        orch = Orchestrator(state_path)
+        orch.init("test", str(Path(tmp) / "proj"))
+        orch.state.advance_to(WorkflowPhase.SPEC_DRAFT)
+        orch.state.spec = {"module_name": "top"}
+        orch._save()
+
+        result = orch.run()
+        assert result["status"] == "waiting"
+        assert result["spec"] == {"module_name": "top"}
+
+
+# ==========================================================================
+# Orchestrator run — simple op fast path
+# ==========================================================================
+
+
+def test_run_simple_op_goes_to_completion():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        project = Path(tmp) / "proj"
+        orch = Orchestrator(state_path)
+        orch.init("unsigned 8-bit adder", str(project))
+        orch.state.spec = {
+            "module_name": "top",
+            "language": "verilog",
+            "description": "adder",
+            "signed": False,
+            "ports": [
+                {"name": "a", "direction": "input", "width": 8},
+                {"name": "b", "direction": "input", "width": 8},
+                {"name": "c", "direction": "output", "width": 8},
+            ],
+            "operation": {"kind": "add", "expression": "c = a + b", "latency": "combinational"},
+            "test_strategy": {"directed": [{"a": 0, "b": 0}], "random_seed": 1, "random_count": 4},
+            "metadata": {"project_name": "test"},
+        }
+        orch.state.spec_approved = True
+        orch.state.advance_to(WorkflowPhase.SPEC_APPROVED)
+        orch._save()
+
+        result = orch.run()
+
+        # Should have gone all the way to DELIVERED
+        assert result["status"] == "terminal"
+        assert result["phase"] == "delivered"
+        assert orch.state.rtl_code is not None
+        assert orch.state.testbench_code is not None
+        assert "module top" in orch.state.rtl_code
+        # Check generated files exist
+        assert (project / "rtl" / "top.v").is_file()
+        assert (project / "tests" / "test_top.py").is_file()
+
+
+# ==========================================================================
+# Orchestrator run — complex op stops for AI
+# ==========================================================================
+
+
+def test_run_complex_op_stops_for_rtl_agent():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        orch = Orchestrator(state_path)
+        orch.init("custom divider", str(Path(tmp) / "proj"))
+        orch.state.spec = {
+            "module_name": "top",
+            "operation": {"kind": "div"},  # not in supported ops
+        }
+        orch.state.spec_approved = True
+        orch.state.advance_to(WorkflowPhase.SPEC_APPROVED)
+        orch._save()
+
+        result = orch.run()
+        assert result["action"] == "spawn_agent"
+        assert "RTL Agent" in result["agent"]
+        assert result["phase"] == "spec_approved"
+
+
+# ==========================================================================
+# Orchestrator — retry exhaustion
+# ==========================================================================
+
+
+def test_run_exhausted_retries_goes_to_delivered():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        orch = Orchestrator(state_path)
+        orch.init("test", str(Path(tmp) / "proj"))
+        orch.state.phase = WorkflowPhase.SIM_FAILED
+        orch.state.attempt = 3
+        orch.state.max_retries = 3
+        orch._save()
+
+        result = orch.run()
+        # Should skip Debug Agent and go to DELIVERED
+        assert result["status"] == "terminal"
+        assert result["phase"] == "delivered"
+
+
+# ==========================================================================
+# Orchestrator — repeated failure escalation
+# ==========================================================================
+
+
+def test_run_repeated_failure_escalates():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        orch = Orchestrator(state_path)
+        orch.init("test", str(Path(tmp) / "proj"))
+        orch.state.phase = WorkflowPhase.SIM_FAILED
+        orch.state.failure_history = [
+            {"attempt": 1, "category": "syntax", "detail": "bad"},
+            {"attempt": 2, "category": "syntax", "detail": "still bad"},
+        ]
+        orch.state.attempt = 3
+        orch.state.max_retries = 5  # still have budget but repeated
+        orch._save()
+
+        result = orch.run()
+        assert result["status"] == "escalate"
+
+
+# ==========================================================================
+# apply-fix
+# ==========================================================================
+
+
+def test_apply_fix_patches_files():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        project = Path(tmp) / "proj"
+        project.mkdir(parents=True)
+        (project / "rtl").mkdir()
+        (project / "tests").mkdir()
+        (project / "docs").mkdir()
+        (project / "reports").mkdir()
+
+        # Write a bad RTL file
+        rtl = project / "rtl" / "top.v"
+        rtl.write_text("assign c = a + b  // missing semicolon\n")
+
+        orch = Orchestrator(state_path)
+        orch.init("test", str(project))
+        orch.state.phase = WorkflowPhase.SIM_FAILED
+        orch.state.rtl_code = rtl.read_text()
+        orch.state.max_retries = 5
+        orch._save()
+
+        fix = {
+            "category": "syntax",
+            "root_cause": "missing semicolon",
+            "fix_target": "rtl",
+            "code_changes": [
+                {
+                    "file": "rtl/top.v",
+                    "old_snippet": "assign c = a + b  // missing semicolon",
+                    "new_snippet": "assign c = a + b;  // fixed",
+                }
+            ],
+        }
+        orch.apply_fix(fix)
+
+        # File should be patched
+        assert "assign c = a + b;" in rtl.read_text()
+        # Failure should be recorded
+        assert len(orch.state.failure_history) == 1
+        assert orch.state.failure_history[0]["category"] == "syntax"
+        assert orch.state.attempt == 2
+
+
+def test_apply_fix_no_changes_is_error():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        orch = Orchestrator(state_path)
+        orch.init("test", str(Path(tmp) / "proj"))
+
+        result = orch.apply_fix({"code_changes": []})
+        assert result["status"] == "error"
+
+
+# ==========================================================================
+# status
+# ==========================================================================
+
+
+def test_status_returns_summary():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        orch = Orchestrator(state_path)
+        orch.init("test requirement here", str(Path(tmp) / "proj"))
+
+        status = orch.status()
+        assert status["phase"] == "received"
+        assert status["is_terminal"] is False
+        assert status["attempt"] == "1/3"
+        assert status["can_retry"] is True
+        assert status["failures"] == 0
+        assert "test requirement" in status["requirement"]
+
+
+# ==========================================================================
+# is_simple_op detection
+# ==========================================================================
+
+
+def test_is_simple_op():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        orch = Orchestrator(state_path)
+        orch.init("test", str(Path(tmp) / "proj"))
+
+        for op in ("add", "sub", "mul", "and", "or", "xor"):
+            orch.state.spec = {"operation": {"kind": op}}
+            assert orch._is_simple_op(), f"{op} should be simple"
+
+        for op in ("div", "sqrt", "fifo", ""):
+            orch.state.spec = {"operation": {"kind": op}}
+            assert not orch._is_simple_op(), f"{op} should NOT be simple"
+
+
+# ==========================================================================
+# Run
+# ==========================================================================
+
+if __name__ == "__main__":
+    import inspect
+
+    tests = [
+        (name, fn)
+        for name, fn in locals().items()
+        if name.startswith("test_") and callable(fn)
+    ]
+    passed = 0
+    for name, fn in tests:
+        try:
+            fn()
+            print(f"  ✓ {name}")
+            passed += 1
+        except Exception:
+            print(f"  ✗ {name}")
+            import traceback
+
+            traceback.print_exc()
+    print(f"\n{passed}/{len(tests)} passed")
+    if passed < len(tests):
+        sys.exit(1)

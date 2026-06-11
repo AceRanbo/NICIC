@@ -23,6 +23,71 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+# ---------------------------------------------------------------------------
+# Template engine (jinja2 optional — falls back to built-in f-strings)
+# ---------------------------------------------------------------------------
+_TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
+_jinja2_env: Any = None
+
+
+def _get_jinja2_env() -> Any:
+    """Return a jinja2 Environment, or None if jinja2 is unavailable."""
+    global _jinja2_env
+    if _jinja2_env is not None:
+        return _jinja2_env if _jinja2_env is not False else None
+    try:
+        import jinja2  # type: ignore[import-untyped]
+
+        _jinja2_env = jinja2.Environment(
+            loader=jinja2.FileSystemLoader(str(_TEMPLATE_DIR)),
+            autoescape=False,
+            keep_trailing_newline=True,
+        )
+        return _jinja2_env
+    except ImportError:
+        _jinja2_env = False
+        return None
+
+
+def _render_template(name: str, context: dict[str, Any], fallback_fn: Any) -> str:
+    """Render template *name* with *context*, falling back to *fallback_fn*.
+
+    *name*        — template filename (e.g. ``rtl_top.v.j2``)
+    *context*     — dict of variables for the template
+    *fallback_fn* — callable(context) → str, used when jinja2 is unavailable
+    """
+    env = _get_jinja2_env()
+    if env is not None:
+        try:
+            template = env.get_template(name)
+            return template.render(**context)
+        except Exception as exc:
+            print(
+                f"Warning: template render failed for {name}: {exc} — falling back",
+                file=sys.stderr,
+            )
+    return fallback_fn()
+
+# Load BuildState from the sibling state module
+try:
+    from .state import BuildState, WorkflowPhase
+except ImportError:
+    _state_path = Path(__file__).resolve().parent / "state.py"
+    if _state_path.exists():
+        import importlib.util as _iu
+
+        _spec = _iu.spec_from_file_location(
+            "build_hw_verify.state", str(_state_path)
+        )
+        _state_module = _iu.module_from_spec(_spec)  # type: ignore[arg-type]
+        sys.modules["build_hw_verify.state"] = _state_module
+        _spec.loader.exec_module(_state_module)  # type: ignore[union-attr]
+        BuildState = _state_module.BuildState
+        WorkflowPhase = _state_module.WorkflowPhase
+    else:
+        BuildState = Any  # type: ignore[assignment,misc]
+        WorkflowPhase = Any  # type: ignore[assignment,misc]
+
 
 SUPPORTED_OPS = {
     "add": "+",
@@ -88,9 +153,24 @@ def main() -> int:
     sim_parser.add_argument("--project", required=True, type=Path, help="project directory")
     sim_parser.add_argument("--timeout", type=int, default=60, help="timeout per attempt in seconds")
     sim_parser.add_argument("--max-retries", type=int, default=3, help="maximum simulation attempts")
+    sim_parser.add_argument("--state", type=Path, default=None,
+                            help="load BuildState JSON before simulating (updates attempt count)")
+    sim_parser.add_argument("--save-state", type=Path, default=None,
+                            help="write updated BuildState JSON after simulation")
 
     log_parser = subparsers.add_parser("analyze-log", help="classify a simulator log")
     log_parser.add_argument("--log", required=True, type=Path, help="log file to classify")
+
+    state_parser = subparsers.add_parser("state", help="inspect or manipulate workflow state")
+    state_subparsers = state_parser.add_subparsers(dest="state_command")
+
+    state_init = state_subparsers.add_parser("init", help="create a new BuildState")
+    state_init.add_argument("--requirement", required=True, help="user's natural-language requirement")
+    state_init.add_argument("--max-retries", type=int, default=3, help="max simulation retries")
+    state_init.add_argument("--out", type=Path, required=True, help="path to write state JSON")
+
+    state_show = state_subparsers.add_parser("show", help="display a summary of a state file")
+    state_show.add_argument("--state", type=Path, required=True, help="path to state JSON")
 
     args = parser.parse_args()
 
@@ -99,9 +179,11 @@ def main() -> int:
     if args.command == "init-project":
         return command_init_project(args.spec, args.out, args.force)
     if args.command == "simulate":
-        return command_simulate(args.project, args.timeout, args.max_retries)
+        return command_simulate(args.project, args.timeout, args.max_retries, args.state, args.save_state)
     if args.command == "analyze-log":
         return command_analyze_log(args.log)
+    if args.command == "state":
+        return command_state(args)
 
     parser.error(f"unknown command: {args.command}")
     return 2
@@ -134,11 +216,28 @@ def command_init_project(spec_path: Path, out_dir: Path, force: bool) -> int:
     return 0
 
 
-def command_simulate(project_dir: Path, timeout: int, max_retries: int) -> int:
+def command_simulate(
+    project_dir: Path,
+    timeout: int,
+    max_retries: int,
+    state_path: Path | None = None,
+    save_state_path: Path | None = None,
+) -> int:
     if max_retries < 1:
         raise SystemExit("--max-retries must be at least 1")
     if timeout < 1:
         raise SystemExit("--timeout must be at least 1 second")
+
+    # Load BuildState if provided, so the supervisor can track state across calls
+    build_state: BuildState | None = None
+    if state_path is not None:
+        if state_path.is_file():
+            build_state = BuildState.load(state_path)
+            # Sync retry budget from state if not overridden on CLI
+            if build_state.attempt > 1:
+                max_retries = build_state.max_retries
+        else:
+            print(f"Warning: --state file not found: {state_path}, ignoring", file=sys.stderr)
 
     project_dir = project_dir.resolve()
     reports_dir = project_dir / "reports"
@@ -162,6 +261,10 @@ def command_simulate(project_dir: Path, timeout: int, max_retries: int) -> int:
         )
         write_summary(summary_path, [result])
         print_sim_result(result, attempt=1, max_retries=max_retries)
+        if build_state is not None:
+            build_state.sim_result = result
+            build_state.mark_blocked(result.detail)
+            _save_state_if_requested(build_state, save_state_path)
         return 2
 
     runner = project_dir / "tests" / "test_top.py"
@@ -214,12 +317,39 @@ def command_simulate(project_dir: Path, timeout: int, max_retries: int) -> int:
 
         if result.passed:
             write_summary(summary_path, attempts)
+            if build_state is not None:
+                build_state.sim_result = result
+                build_state.mark_sim_passed()
+                _save_state_if_requested(build_state, save_state_path)
             return 0
         if result.category == "dependency":
             break
 
     write_summary(summary_path, attempts)
+
+    # Update BuildState with the final failing result
+    if build_state is not None and attempts:
+        last = attempts[-1]
+        build_state.sim_result = last
+        build_state.mark_sim_failed()
+
+        if last.category == "dependency":
+            build_state.mark_blocked(last.detail)
+        else:
+            build_state.record_failure(
+                category=last.category,
+                detail=last.detail,
+            )
+
+        _save_state_if_requested(build_state, save_state_path)
+
     return 1
+
+
+def _save_state_if_requested(state: "BuildState", save_path: Path | None) -> None:
+    """Save BuildState to *save_path* if it is not None."""
+    if save_path is not None:
+        state.save(save_path)
 
 
 def command_analyze_log(log_path: Path) -> int:
@@ -228,6 +358,70 @@ def command_analyze_log(log_path: Path) -> int:
     analysis = analyze_text(read_text(log_path))
     print(json.dumps({"category": analysis.category, "detail": analysis.detail}, indent=2))
     return 0 if analysis.category != "unknown" else 1
+
+
+def command_state(args: argparse.Namespace) -> int:
+    """Dispatch ``hw_flow.py state <subcommand>``."""
+    if not args.state_command:
+        print("usage: hw_flow.py state {init|show} ...", file=sys.stderr)
+        return 2
+
+    if args.state_command == "init":
+        return command_state_init(args.requirement, args.max_retries, args.out)
+
+    if args.state_command == "show":
+        return command_state_show(args.state)
+
+    print(f"unknown state subcommand: {args.state_command}", file=sys.stderr)
+    return 2
+
+
+def command_state_init(requirement: str, max_retries: int, out: Path) -> int:
+    """Create a fresh BuildState and write it as JSON."""
+    state = BuildState(
+        user_requirement=requirement,
+        max_retries=max_retries,
+        phase=WorkflowPhase.RECEIVED,
+    )
+    state.save(out)
+    print(f"BuildState written to {out}")
+    print(f"  phase: {state.phase.value}")
+    print(f"  max_retries: {state.max_retries}")
+    return 0
+
+
+def command_state_show(state_path: Path) -> int:
+    """Print a human-readable summary of a state file."""
+    if not state_path.is_file():
+        raise SystemExit(f"state file not found: {state_path}")
+
+    state = BuildState.load(state_path)
+    sim = state.sim_result
+
+    print("BuildState summary:")
+    print(f"  phase:          {state.phase.value}")
+    print(f"  requirement:    {state.user_requirement[:80]}{'...' if len(state.user_requirement) > 80 else ''}")
+    print(f"  spec_approved:  {state.spec_approved}")
+    print(f"  has_rtl:        {state.rtl_code is not None}")
+    print(f"  has_testbench:  {state.testbench_code is not None}")
+    print(f"  attempt:        {state.attempt}/{state.max_retries}")
+    print(f"  can_retry:      {state.can_retry}")
+    print(f"  failures:       {len(state.failure_history)}")
+    print(f"  is_terminal:    {state.phase.is_terminal}")
+    print(f"  project_dir:    {state.project_dir or '(not set)'}")
+
+    if sim is not None:
+        passed = getattr(sim, "passed", None) or getattr(sim, "get", lambda k: None)("passed")
+        category = getattr(sim, "category", "?") if hasattr(sim, "category") else sim.get("category", "?")
+        print(f"  sim_passed:     {passed}")
+        print(f"  sim_category:   {category}")
+
+    if state.failure_history:
+        print("failure history:")
+        for fh in state.failure_history:
+            print(f"  [#{fh.get('attempt')}] {fh.get('category')}: {fh.get('detail', '')[:100]}")
+
+    return 0
 
 
 @dataclass(frozen=True)
@@ -401,14 +595,23 @@ def render_rtl(spec: dict[str, Any]) -> str:
             f"    {port['direction']} wire{signed_kw}{width}{port['name']}{suffix}"
         )
 
-    return (
-        "`timescale 1ns/1ps\n\n"
-        f"module {module_name} (\n"
-        + "\n".join(port_lines)
-        + "\n);\n\n"
-        f"    assign {output['name']} = {inputs[0]['name']} {op} {inputs[1]['name']};\n\n"
-        f"endmodule\n"
-    )
+    assign_expr = f"{output['name']} = {inputs[0]['name']} {op} {inputs[1]['name']}"
+
+    def _fallback() -> str:
+        return (
+            "`timescale 1ns/1ps\n\n"
+            f"module {module_name} (\n"
+            + "\n".join(port_lines)
+            + "\n);\n\n"
+            f"    assign {assign_expr};\n\n"
+            f"endmodule\n"
+        )
+
+    return _render_template("rtl_top.v.j2", {
+        "module_name": module_name,
+        "ports": port_lines,
+        "assign_expr": assign_expr,
+    }, _fallback)
 
 
 def width_range(width: int) -> str:
@@ -426,7 +629,8 @@ def render_cocotb_test(spec: dict[str, Any]) -> str:
     random_count = int(strategy.get("random_count", 64))
     op_kind = spec["operation"]["kind"]
 
-    return f'''# Generated by build-hw-verify. Edit only after updating the approved spec.
+    def _fallback() -> str:
+        return f'''# Generated by build-hw-verify. Edit only after updating the approved spec.
 import os
 import random
 from pathlib import Path
@@ -537,6 +741,21 @@ if __name__ == "__main__":
     test_top_runner()
 '''
 
+    return _render_template("test_top.py.j2", {
+        "module": repr(module_name),
+        "input_a": repr(inputs[0]["name"]),
+        "input_b": repr(inputs[1]["name"]),
+        "output": repr(output["name"]),
+        "a_width": inputs[0]["width"],
+        "b_width": inputs[1]["width"],
+        "out_width": output["width"],
+        "signed": repr(bool(spec.get("signed", False))),
+        "operation": repr(op_kind),
+        "directed_cases": json.dumps(directed, indent=4),
+        "random_seed": random_seed,
+        "random_count": random_count,
+    }, _fallback)
+
 
 def default_directed(inputs: list[dict[str, Any]]) -> list[dict[str, int]]:
     a = inputs[0]["name"]
@@ -563,7 +782,12 @@ def render_design_doc(spec: dict[str, Any]) -> str:
     )
     strategy = spec.get("test_strategy", {})
     op_label = OP_LABELS[operation["kind"]]
-    return f"""# Design Document: {metadata.get('project_name', module_name)}
+    directed_cases = strategy.get("directed") or default_directed(
+        [p for p in ports if p["direction"] == "input"]
+    )
+
+    def _fallback() -> str:
+        return f"""# Design Document: {metadata.get('project_name', module_name)}
 
 ## Summary
 
@@ -587,7 +811,7 @@ The output is the low-width representation defined by the output port. For the g
 
 ## Verification Strategy
 
-- Directed tests: `{len(strategy.get('directed') or default_directed([p for p in ports if p['direction'] == 'input']))}`
+- Directed tests: `{len(directed_cases)}`
 - Random tests: `{int(strategy.get('random_count', 64))}` with seed `{int(strategy.get('random_seed', 1))}`
 - Expected model: Python reference expression in `tests/test_top.py`
 - Simulator target: Icarus Verilog through the cocotb Python runner
@@ -598,6 +822,20 @@ The output is the low-width representation defined by the output port. For the g
 - `hw_flow.py simulate` exits with code 0.
 - `reports/results.xml` exists with total tests greater than 0 and zero failures.
 """
+
+    return _render_template("design.md.j2", {
+        "project_name": metadata.get("project_name", module_name),
+        "description": spec.get("description", f"{module_name} implements {op_label}."),
+        "port_table": port_table,
+        "module_name": module_name,
+        "language": spec.get("language", "verilog"),
+        "signed": str(bool(spec.get("signed", False))),
+        "op_expression": operation.get("expression", operation["kind"]),
+        "latency": operation.get("latency", "combinational"),
+        "directed_count": len(directed_cases),
+        "random_count": int(strategy.get("random_count", 64)),
+        "random_seed": int(strategy.get("random_seed", 1)),
+    }, _fallback)
 
 
 def render_datasheet(spec: dict[str, Any]) -> str:
@@ -610,7 +848,10 @@ def render_datasheet(spec: dict[str, Any]) -> str:
         f"| {p['name']} | {p['direction']} | {p['width']} | {'operand' if p['direction'] == 'input' else 'result'} |"
         for p in spec["ports"]
     )
-    return f"""# Datasheet: {metadata.get('project_name', module_name)}
+    op_label = OP_LABELS[operation["kind"]]
+
+    def _fallback() -> str:
+        return f"""# Datasheet: {metadata.get('project_name', module_name)}
 
 ## Identification
 
@@ -634,7 +875,7 @@ def render_datasheet(spec: dict[str, Any]) -> str:
 
 ## Functional Description
 
-The module samples `{inputs[0]['name']}` and `{inputs[1]['name']}` continuously and drives `{output['name']}` with the `{OP_LABELS[operation['kind']]}` result. No clock, reset, or handshake is required for the generated combinational implementation.
+The module samples `{inputs[0]['name']}` and `{inputs[1]['name']}` continuously and drives `{output['name']}` with the `{op_label}` result. No clock, reset, or handshake is required for the generated combinational implementation.
 
 ## Timing
 
@@ -649,6 +890,21 @@ Run:
 python3 skills/build-hw-verify/scripts/hw_flow.py simulate --project <project-dir> --timeout 60 --max-retries 3
 ```
 """
+
+    return _render_template("datasheet.md.j2", {
+        "project_name": metadata.get("project_name", module_name),
+        "module_name": module_name,
+        "version": metadata.get("version", "0.1.0"),
+        "owner": metadata.get("owner", "build-hw-verify"),
+        "hdl": spec.get("language", "verilog"),
+        "op_expression": operation.get("expression", operation["kind"]),
+        "signed": str(bool(spec.get("signed", False))),
+        "port_table": port_table,
+        "input_a": inputs[0]["name"],
+        "input_b": inputs[1]["name"],
+        "output_name": output["name"],
+        "op_label": op_label,
+    }, _fallback)
 
 
 def parse_results_xml(results_xml: Path) -> tuple[int | None, int | None]:
