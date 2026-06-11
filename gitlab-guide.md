@@ -12,6 +12,7 @@
 8. [代码审查](#8-代码审查)
 9. [常用命令速查](#9-常用命令速查)
 10. [最佳实践](#10-最佳实践)
+11. [附录：命令参数解析](#11-附录命令参数解析)
 
 ---
 
@@ -36,33 +37,198 @@ GitLab 是一个基于 Git 的 DevOps 平台，提供源代码管理、CI/CD、�
 
 ### 2.1 注册与登录
 
-1. 访问公司 GitLab 实例 URL
+1. 访问 GitLab 实例 URL（如 `http://192.168.0.188`）
 2. 点击 **Register** 注册新账号，或使用 LDAP/SSO 登录
 3. 填写用户名、邮箱和密码
 
-### 2.2 SSH 密钥配置
+### 2.2 查看当前 Git 配置
+
+在对配置做任何修改之前，先看看自己已经配了什么：
 
 ```bash
-# 1. 生成 SSH 密钥（如已有可跳过）
-ssh-keygen -t ed25519 -C "your.email@company.com"
+# 查看所有全局配置（通常很短）
+git config --global --list
 
-# 2. 查看并复制公钥
-cat ~/.ssh/id_ed25519.pub
+# 只查看用户名和邮箱
+git config --global user.name
+git config --global user.email
 
-# 3. 在 GitLab 中添加 SSH 密钥
-#    Settings → SSH Keys → 粘贴公钥 → Add key
+# 查看所有生效的配置（global + local 合并，local 优先）
+# 如果内容太长进入了分页器，按 q 退出
+git config --list
 
-# 4. 测试连接
-ssh -T git@gitlab.company.com
+# 查看 SSH 目录下有没有密钥
+ls -la ~/.ssh/
 ```
 
-### 2.3 Git 全局配置
+### 2.3 SSH 密钥配置（推荐，免除每次输入密码）
+
+SSH 密钥是一种免密认证方式。配置后，Git 操作（clone/push/pull）不再需要输入账号密码。
+
+#### 工作流程
+
+```
+本机生成密钥  →  公钥上传 GitLab  →  SSH 测试连通  →  远程地址用 SSH 格式
+     ↓  步骤①②          ↓  步骤③             ↓  步骤④             ↓  步骤⑤
+```
+
+每一步的作用和命令如下。
+
+#### 步骤①：生成 SSH 密钥
 
 ```bash
+ssh-keygen -t ed25519 -C "your.email@company.com"
+```
+
+执行后会提示：
+```
+Enter file in which to save the key (/home/you/.ssh/id_ed25519):   ← 直接回车
+Enter passphrase (empty for no passphrase):                         ← 回车跳过，或设密码
+```
+
+> **说明**：`-t ed25519` 指定密钥类型为 Ed25519（目前最推荐的算法，快且安全）；`-C` 是注释，通常写邮箱方便识别。
+
+#### 步骤②：查看并复制公钥
+
+```bash
+cat ~/.ssh/id_ed25519.pub
+```
+
+输出类似：
+```
+ssh-ed25519 AAAAC3NzaC1l...很长一串... your.email@company.com
+```
+
+把整行复制下来。
+
+> **注意**：`id_ed25519.pub` 是**公钥**（可以给任何人），同目录下 `id_ed25519` 是**私钥**（绝不给别人）。
+
+#### 步骤③：将公钥上传 GitLab
+
+1. 浏览器登录 GitLab → 右上角头像 → **Settings**
+2. 左侧菜单 → **SSH Keys**
+3. 把步骤②复制的公钥粘贴到 **Key** 文本框
+4. **Title** 随意填（如 "我的开发机"），**Expiration date** 可选
+5. 点击 **Add key**
+
+#### 步骤④：测试 SSH 连接
+
+```bash
+ssh -T git@你的GitLab主机
+```
+
+实际示例：
+```bash
+ssh -T git@192.168.0.188
+```
+
+成功输出：
+```
+Welcome to GitLab, @你的用户名!
+```
+
+> **常见错误**：`ssh: Could not resolve hostname http://192.168.0.188/`
+> 
+> 不要在地址前加 `http://`，SSH 格式是 `git@主机`，不是 `git@http://主机`。
+
+#### 步骤⑤：确保远程地址是 SSH 格式 ⚠️
+
+**这是最容易踩坑的一步。** SSH 密钥配好了，但远程地址如果是 HTTP 格式，照样会要密码。
+
+```bash
+# 查看当前远程地址
+git remote -v
+
+# HTTP 地址（错误 ❌）—— 会要密码
+# gitlab  http://192.168.0.188/AI4IC/ai4ic.git
+
+# SSH 地址（正确 ✅）—— 用密钥
+# gitlab  git@192.168.0.188:AI4IC/ai4ic.git
+```
+
+如果远程地址是 HTTP 格式，用 `git remote set-url` 修改：
+
+```bash
+# 把 gitlab 远程地址从 HTTP 改成 SSH
+git remote set-url gitlab git@192.168.0.188:AI4IC/ai4ic.git
+```
+
+> **核心规则**：
+> - `git@主机:路径` → 走 SSH 密钥，无需密码
+> - `http(s)://主机/路径` → 走账号密码/token
+
+#### 完整验证
+
+```bash
+# 1. 确认密钥已上传 GitLab
+ssh -T git@192.168.0.188
+# 期望：Welcome to GitLab, @username!
+
+# 2. 确认远程地址是 SSH 格式
+git remote -v
+# 期望：git@192.168.0.188:...
+
+# 3. 推送测试
+git push gitlab main
+# 期望：直接成功，不询问密码
+```
+
+### 2.4 Git 全局配置
+
+```bash
+# 设置提交时显示的用户名和邮箱（和认证无关，仅用于标注提交者身份）
 git config --global user.name "Your Name"
 git config --global user.email "your.email@company.com"
+
+# 设置默认编辑器
 git config --global core.editor "vim"
 ```
+
+### 2.5 同时使用 GitHub 和 GitLab（多远程仓库）
+
+在实际工作中，同一个项目可能同时托管在 GitHub 和 GitLab 上。一个仓库可以添加多个远程。
+
+#### 添加多个远程
+
+```bash
+# 查看现有远程
+git remote -v
+
+# 添加 GitLab 远程（取名 gitlab，和 origin 不冲突）
+git remote add gitlab git@192.168.0.188:group/project.git
+
+# 一个叫 origin（GitHub），一个叫 gitlab（GitLab），互不影响
+```
+
+#### 推送时选择目标
+
+```bash
+git push origin main    # 推到 GitHub
+git push gitlab main    # 推到 GitLab
+```
+
+#### 清理重复远程
+
+```bash
+# 删除不需要的远程
+git remote remove 远程名
+
+# 修改已有远程的地址
+git remote set-url 远程名 新地址
+```
+
+### 2.6 GitHub 和 GitLab 的配置会冲突吗？
+
+**不会冲突。** 各司其职：
+
+| 配置项 | 作用域 | 是否冲突 |
+|--------|--------|----------|
+| `user.name` / `user.email` | Git 全局，与平台无关 | ❌ 不冲突，一套配置两个平台共用 |
+| SSH 公钥 | 要分别上传到各平台 | ❌ 同一个 `.pub` 可以同时添加到 GitHub 和 GitLab |
+| 远程地址 | 每个仓库独立维护 | ❌ 不同名称（`origin` vs `gitlab`）互不影响 |
+| 认证方式 | 可以混合 | ❌ GitHub 用 `gh` 凭证助手 + HTTPS，GitLab 用 SSH，完全独立 |
+
+> **一句话**：`user.name`/`user.email` 决定提交记录上的名字，跟登录无关。一把 SSH 公钥可以贴到 N 个平台。
 
 ---
 
@@ -81,14 +247,14 @@ git config --global core.editor "vim"
 ### 3.2 克隆项目
 
 ```bash
-# SSH 克隆（推荐）
-git clone git@gitlab.company.com:group/project.git
+# SSH 克隆（推荐，需先配好 SSH 密钥）
+git clone git@192.168.0.188:group/project.git
 
-# HTTPS 克隆
+# HTTPS 克隆（需要账号密码或 token）
 git clone https://gitlab.company.com/group/project.git
 
 # 克隆特定分支
-git clone -b branch-name git@gitlab.company.com:group/project.git
+git clone -b branch-name git@192.168.0.188:group/project.git
 ```
 
 ### 3.3 项目设置要点
@@ -146,7 +312,7 @@ git clone -b branch-name git@gitlab.company.com:group/project.git
 
 - 使用 `/label ~bug ~frontend` 快速添加标签
 - 使用 `/assign @username` 分配任务
-- 使用 `/due 2024-12-31` 设置截止日期
+- 使用 `/due 2026-12-31` 设置截止日期
 - 在提交信息中引用 Issue：`fix: resolve login bug (#42)`
 - 使用 `/estimate 4h` 估算工时（需要配置时间跟踪）
 
@@ -196,8 +362,6 @@ git push -u origin feature/my-feature
 
 ## 关联 Issue
 Closes #
-
-## 截图（如有 UI 变更）
 ```
 
 ### 5.3 MR 生命周期
@@ -224,17 +388,14 @@ Closes #
 在项目根目录创建 `.gitlab-ci.yml`：
 
 ```yaml
-# 定义流水线阶段
 stages:
   - build
   - test
   - deploy
 
-# 定义变量
 variables:
   DOCKER_IMAGE: registry.company.com/project:latest
 
-# 构建阶段
 build:
   stage: build
   script:
@@ -245,7 +406,6 @@ build:
       - build/
     expire_in: 1 week
 
-# 测试阶段
 unit_test:
   stage: test
   script:
@@ -255,7 +415,6 @@ unit_test:
     reports:
       junit: test-results.xml
 
-# 部署阶段
 deploy_staging:
   stage: deploy
   script:
@@ -283,11 +442,6 @@ deploy_staging:
 # 仅在 MR 中运行
 only:
   - merge_requests
-
-# 仅特定分支
-only:
-  - main
-  - develop
 
 # 缓存依赖
 cache:
@@ -375,172 +529,82 @@ refactor/<模块>-<描述>         # refactor/auth-module
 3. **及时回应审查意见** — 修复、讨论或说明理由
 4. **自行审查** — 提交前先走一遍自己的 diff
 
-### 8.3 审查意见类型
-
-```markdown
-# 建议（Suggestion）— 可直接应用
-```suggestion:-1+0
-原代码行
-```
-建议修改为：
-新代码行
-```
-
-# 评论（Comment）— 讨论性质
-这是一个讨论点，你觉得这样处理是否更好？
-
-# 必须修改（Must）— 阻塞合并
-必须修复才能合并。
-```
-
 ---
 
 ## 9. 常用命令速查
 
-### 9.1 基础操作
+### 9.1 远程管理
 
 ```bash
-# 查看远程仓库
-git remote -v
-
-# 查看所有分支
-git branch -a
-
-# 切换到已有分支
-git checkout branch-name
-
-# 创建并切换到新分支
-git checkout -b feature/my-feature
-
-# 查看状态
-git status
-
-# 查看提交历史
-git log --oneline --graph --decorate -20
+git remote -v                        # 查看所有远程仓库和地址
+git remote add <名称> <地址>          # 添加远程
+git remote remove <名称>              # 删除远程
+git remote set-url <名称> <新地址>    # 修改远程地址
 ```
 
 ### 9.2 暂存与提交
 
 ```bash
-# 暂存所有修改
-git add .
-
-# 暂存特定文件
-git add path/to/file
-
-# 交互式暂存
-git add -p
-
-# 提交
-git commit -m "type: brief description"
-
-# 修改最后一次提交（未推送时）
-git commit --amend
-
-# 修改最后一次提交信息
-git commit --amend -m "new message"
+git add .                            # 暂存所有修改
+git add path/to/file                 # 暂存特定文件
+git commit -m "type: brief desc"     # 提交
+git commit --amend                   # 修改最后一次提交（未推送时）
 ```
 
 ### 9.3 分支同步
 
 ```bash
-# 拉取远程更新
-git fetch origin
-
-# 拉取并合并
-git pull origin main
-
-# 拉取并变基（推荐）
-git pull --rebase origin main
-
-# 将当前分支变基到 main
-git rebase main
-
-# 解决冲突后继续变基
-git rebase --continue
-
-# 中止变基
-git rebase --abort
+git fetch origin                     # 拉取远程更新（不合并）
+git pull --rebase origin main        # 拉取并变基（推荐）
+git rebase main                      # 将当前分支变基到 main
+git rebase --continue                # 解决冲突后继续变基
+git rebase --abort                   # 中止变基
 ```
 
-### 9.4 MR 操作
+### 9.4 推送
 
 ```bash
-# 推送并设置上游分支
-git push -u origin feature/my-feature
-
-# 强制推送（变基后，谨慎使用）
-git push --force-with-lease origin feature/my-feature
-
-# 将 MR 检到本地
-# 在 MR 页面点击 "Check out branch" 按钮获取命令
+git push -u origin feature/foo       # 推送并设置上游分支
+git push origin main                 # 推到 origin 的 main
+git push gitlab main                 # 推到 gitlab 的 main
+git push --force-with-lease          # 安全强制推送（仅推送到自己分支时用）
 ```
 
 ### 9.5 撤销与回退
 
 ```bash
-# 撤销工作区修改
-git checkout -- filename
-git restore filename    # Git ≥2.23
-
-# 撤销暂存区
-git reset HEAD filename
-git restore --staged filename
-
-# 回退到指定提交（保留修改）
-git reset <commit-hash>
-
-# 回退到指定提交（丢弃修改）
-git reset --hard <commit-hash>
-
-# 创建回退提交（推荐用于已推送的分支）
-git revert <commit-hash>
-
-# 暂存当前修改（临时切换任务）
-git stash
-git stash pop
-git stash list
+git restore filename                 # 撤销工作区修改
+git restore --staged filename        # 撤销暂存区
+git reset --hard <commit-hash>       # 回退到指定提交（丢弃修改）
+git revert <commit-hash>             # 创建回退提交（推荐用于已推送的分支）
+git stash                            # 暂存修改，临时切换任务
+git stash pop                        # 恢复暂存的修改
 ```
 
-### 9.6 高级操作
+### 9.6 查看历史
 
 ```bash
-# 交互式变基（整理提交历史）
-git rebase -i HEAD~3
-
-# 挑取特定提交到当前分支
-git cherry-pick <commit-hash>
-
-# 二分查找引入Bug的提交
-git bisect start
-git bisect bad HEAD
-git bisect good <known-good-commit>
-
-# 查看谁修改了某行代码
-git blame file-path -L 10,20
+git log --oneline --graph -20        # 图形化提交历史
+git blame file-path -L 10,20         # 查看谁修改了某行代码
+git status                           # 查看当前状态
+git branch -a                        # 查看所有分支（本地 + 远程跟踪）
 ```
 
 ---
 
 ## 10. 最佳实践
 
-### 10.1 提交信息规范
-
-采用 Conventional Commits 规范：
+### 10.1 提交信息规范（Conventional Commits）
 
 ```
 <type>(<scope>): <description>
-
-[optional body]
-
-[optional footer]
 ```
 
 | Type | 说明 | 示例 |
 |------|------|------|
 | `feat` | 新功能 | `feat(auth): add login page` |
 | `fix` | Bug 修复 | `fix(api): handle null response` |
-| `docs` | 文档更新 | `docs: update README` |
+| `docs` | 文档更新 | `docs: add GitLab guide` |
 | `style` | 代码格式 | `style: format with prettier` |
 | `refactor` | 重构 | `refactor(db): extract query builder` |
 | `test` | 测试 | `test: add unit tests for utils` |
@@ -557,8 +621,6 @@ git blame file-path -L 10,20
 ### 10.3 安全建议
 
 ```bash
-# 不要提交敏感信息
-# 使用 .gitignore 排除文件
 # .gitignore 示例
 *.log
 .env
@@ -579,15 +641,115 @@ git filter-branch --force --index-filter \
 1. git checkout main && git pull origin main
 2. git checkout -b feature/my-feature
 3. [编写代码 + 频繁原子提交]
-4. git pull --rebase origin main  # 同步主分支变更
-5. git push -u origin feature/my-feature
+4. git pull --rebase origin main         # 同步主分支变更
+5. git push -u origin feature/my-feature # 推送
 6. 在 GitLab 上创建 MR
 7. 等待 CI 通过 + 代码审查
 8. 根据反馈修改（commit → push）
 9. MR 审批通过后合并
 10. git checkout main && git pull origin main
-12. git branch -d feature/my-feature  # 删除本地分支
+11. git branch -d feature/my-feature     # 删除本地分支
 ```
+
+---
+
+## 11. 附录：命令参数解析
+
+本附录按命令分类，解释每个参数的含义，方便初学者理解"为什么这么写"。
+
+### A. SSH 相关
+
+| 命令 | 参数 | 含义 |
+|------|------|------|
+| `ssh-keygen` | — | SSH Key Generator，生成密钥对 |
+| | `-t ed25519` | **t**ype，指定密钥类型。`ed25519` 是目前最推荐的算法，比老式 `rsa` 快且安全 |
+| | `-C "..."` | **C**omment，给密钥贴标签（通常是邮箱），方便以后区分 |
+| `cat` | — | Con**cat**enate，把文件内容打印到终端 |
+| | `~/.ssh/id_ed25519.pub` | 公钥文件路径。`~` = 家目录，`.pub` = 公钥（public key） |
+| `ssh` | — | 建立 SSH 连接 |
+| | `-T` | 禁用伪终端分配，不打开交互 shell，只测连接 |
+| | `git@主机` | 以 `git` 用户身份连接目标主机 |
+
+### B. Git 配置相关
+
+| 命令 | 参数 | 含义 |
+|------|------|------|
+| `git config` | — | 读取或写入 Git 配置 |
+| | `--global` | 操作用户级配置（`~/.gitconfig`），对所有仓库生效 |
+| | `--local` | 操作仓库级配置（`.git/config`），只对当前仓库生效 |
+| | `--list` | 列出所有配置项 |
+| | `user.name "..."` | 设置提交者姓名 |
+| | `user.email "..."` | 设置提交者邮箱 |
+| | `core.editor "vim"` | 设置 Git 使用的默认文本编辑器 |
+
+### C. 远程管理相关
+
+| 命令 | 参数 | 含义 |
+|------|------|------|
+| `git remote` | — | 管理远程仓库 |
+| | `-v` | **v**erbose，详细模式，显示远程地址（否则只显示名称） |
+| | `add <名> <址>` | 添加一个新远程 |
+| | `remove <名>` | 删除一个远程 |
+| | `set-url <名> <新址>` | 修改已有远程的 URL |
+| `git clone` | — | 克隆远程仓库到本地 |
+| | `-b <分支名>` | **b**ranch，克隆指定分支（不写则克隆默认分支） |
+
+### D. 分支与提交相关
+
+| 命令 | 参数 | 含义 |
+|------|------|------|
+| `git branch` | — | 管理分支 |
+| | `-a` | **a**ll，列出所有分支（本地 + 远程跟踪） |
+| | `-d <分支名>` | **d**elete，删除已合并的分支 |
+| `git checkout` | — | 切换分支或恢复文件 |
+| | `-b <分支名>` | **b**ranch，创建新分支并切换到它 |
+| `git add` | `.` | 暂存当前目录下所有变更 |
+| | `-p` | **p**atch，交互式暂存，逐块确认 |
+| `git commit` | `-m "..."` | **m**essage，直接写提交信息（不加则打开编辑器） |
+| | `--amend` | 修改上一次提交（替换而非新建） |
+| `git log` | `--oneline` | 每个提交只显示一行 |
+| | `--graph` | 用 ASCII 画出分支图 |
+| | `--decorate` | 显示分支名和标签 |
+| | `-20` | 只显示最近 20 条 |
+
+### E. 同步与推送相关
+
+| 命令 | 参数 | 含义 |
+|------|------|------|
+| `git fetch` | — | 从远程拉取更新，**但不合并**到当前分支 |
+| `git pull` | — | 从远程拉取并合并（= fetch + merge） |
+| | `--rebase` | 拉取后用变基代替合并，产生更干净的历史 |
+| `git push` | — | 推送本地提交到远程 |
+| | `-u <远程> <分支>` | **u**pstream，推送并设置上游跟踪关系（之后只需 `git push`） |
+| | `--force-with-lease` | 安全强制推送：远程分支和自己上次看到的一致才推（防止覆盖他人提交） |
+
+### F. 撤销相关
+
+| 命令 | 参数 | 含义 |
+|------|------|------|
+| `git restore` | `<文件>` | 丢弃工作区修改，恢复到上次提交的状态 |
+| | `--staged <文件>` | 把文件从暂存区撤回到工作区（不丢修改） |
+| `git reset` | `--hard <hash>` | 回退到指定提交，丢弃所有后续修改（不可逆） |
+| `git revert` | `<hash>` | 创建一个新提交来撤销某次提交的变更（安全，保留历史） |
+| `git stash` | — | 把当前修改暂存到栈里，恢复干净工作区 |
+| | `pop` | 取出最近一次 stash 并恢复 |
+| | `list` | 查看 stash 列表 |
+
+### G. 常用符号速记
+
+| 符号 | 含义 |
+|------|------|
+| `~` | 当前用户的家目录（`/home/用户名`） |
+| `*` | 在 `git branch` 输出中标记**当前所在分支** |
+| `remotes/origin/main` | 远程跟踪分支——远程仓库 `origin` 上 `main` 分支的本地快照 |
+| `-u` | upstream 的缩写，设置上游跟踪 |
+| `-v` | verbose 的缩写，显示详细信息 |
+| `-a` | all 的缩写，显示全部 |
+| `-b` | branch 的缩写，创建分支 |
+| `-d` | delete 的缩写，删除 |
+| `-t` | type 的缩写，指定类型 |
+| `-C` | comment 的缩写，添加注释 |
+| `-T` | 在 SSH 中禁用伪终端 |
 
 ---
 
