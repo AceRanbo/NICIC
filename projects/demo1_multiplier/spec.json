@@ -1,6 +1,7 @@
 {
   "description": "8-bit unsigned combinational multiplier. The module computes c = a * b.",
-  "language": "verilog",
+  "design_type": "simple_op",
+  "language": "systemverilog",
   "metadata": {
     "owner": "build-hw-verify",
     "project_name": "demo1_multiplier",
@@ -57,6 +58,7 @@
         "b": 255
       }
     ],
+    "method": "cocotb",
     "random_count": 128,
     "random_seed": 20260520
   }

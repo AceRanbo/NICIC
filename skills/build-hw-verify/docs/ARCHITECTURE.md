@@ -40,7 +40,7 @@ User (自然语言需求)
 │       │            │               │             │
 │  ┌────┴────────────┴───────────────┴────────┐   │
 │  │          Simulation Agent                │   │
-│  │    (调用 hw_flow.py + iverilog/vvp)       │   │
+│  │    (调用 hw_flow.py + Verilator)          │   │
 │  └────────────────┬─────────────────────────┘   │
 │                   │                              │
 │  ┌────────────────┴─────────────────────────┐   │
@@ -109,11 +109,11 @@ Supervisor                    Specialist Agent
   - 不支持的操作类型明确拒绝
 ```
 
-### 4.2 RTL Agent — Verilog 代码生成
+### 4.2 RTL Agent — SystemVerilog 代码生成
 
 ```
 输入: 已批准的 spec.json
-输出: 可综合 Verilog/SystemVerilog
+输出: 可综合单/多文件 SystemVerilog
 职责:
   - 按 spec 生成模块声明和端口
   - 实现操作逻辑
@@ -121,7 +121,8 @@ Supervisor                    Specialist Agent
   - 生成 timescale 和注释
 边界:
   - 只生成可综合代码
-  - 默认 Verilog，用户显式要求才用 SystemVerilog
+  - 仅输出 SystemVerilog `.sv` 文件
+  - 对多文件设计使用 `// FILE: rtl/<name>.sv` 协议
   - 不添加未在 spec 中定义的端口
 ```
 
@@ -168,7 +169,7 @@ Supervisor                    Specialist Agent
   - 调用 hw_flow.py analyze-log 做初步分类
   - 按 Failure Loop 分类处理:
     dependency → 不上报修复，要求安装依赖
-    syntax/compile → 修复 Verilog 语法
+    syntax/compile → 修复 SystemVerilog 语法
     missing-signal → 对齐端口名
     assertion → 对比期望行为，修补 RTL 或测试
     timeout → 检查时钟/复位/死锁
@@ -260,7 +261,7 @@ class BuildState:
     spec: dict | None           # spec.json 内容
     spec_approved: bool
     # 代码阶段
-    rtl_code: str | None        # rtl/top.v 内容
+    rtl_code: str | None        # rtl/*.sv 内容或摘要
     testbench_code: str | None  # tests/test_top.py 内容
     # 仿真阶段
     sim_result: SimResult | None

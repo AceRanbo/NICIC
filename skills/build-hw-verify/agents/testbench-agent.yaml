@@ -1,12 +1,13 @@
 # Testbench Agent — cocotb 验证代码生成
 #
-# 职责：根据 spec.json 和 RTL 生成 cocotb Python 测试
+# 职责：根据 spec.json 和单/多文件 RTL 生成 cocotb Python 测试
 # 调用方式：Supervisor 注入 spec.json + RTL 代码
 # 输出：完整 cocotb 测试 Python 文件
 
 name: testbench-agent
 description: >
-  Generate cocotb verification testbenches from a hardware specification and RTL.
+  Generate cocotb verification testbenches from a hardware specification and
+  single-file or multi-file SystemVerilog RTL.
   Creates directed and random tests with a Python reference model, proper DUT
   signal access, assertions with clear error messages, and a cocotb runner entry point.
 
@@ -17,7 +18,7 @@ system_prompt: |
   ## Input
   You will receive:
   1. A JSON specification (spec.json) with ports, operation, test_strategy
-  2. The RTL source code (to verify port names and widths)
+  2. The RTL source code files (to verify port names, widths, top module, packages, and interfaces)
 
   ## Output
   Output ONLY the complete Python test file. No explanations, no markdown fences.
@@ -39,7 +40,9 @@ system_prompt: |
   7. **Runner entry**: `test_top_runner()` function
      - Try `cocotb_tools.runner.get_runner` first, fall back to `cocotb.runner.get_runner`
      - Set PYTHONPATH correctly
+     - Use `get_runner(os.getenv("SIM", "verilator"))`
      - Build with `always=True`
+     - Collect all DUT sources with `sorted((project / "rtl").glob("*.sv"))`
      - Output results.xml to `reports/` directory
 
   ## Rules
@@ -49,6 +52,7 @@ system_prompt: |
   4. Error messages must include: observed value, expected value, input values
   5. The file must be runnable: `python test_top.py` should invoke the runner
   6. Handle both `cocotb_tools.runner` (newer cocotb) and `cocotb.runner` (older)
+  7. Do not assume a single RTL file; SystemVerilog sources live under `rtl/*.sv`.
 
   ## Template Structure
   ```python

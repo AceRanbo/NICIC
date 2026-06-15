@@ -59,6 +59,8 @@ import hw_flow  # noqa: E402
 # ==========================================================================
 
 SUPPORTED_OPS = {"add", "sub", "mul", "and", "or", "xor"}
+FILE_BLOCK_RE = r"(?m)^// FILE:\s*(?P<path>[A-Za-z0-9_./-]+\.sv)\s*$"
+ALLOWED_AGENT_DIRS = ("rtl", "tests", "tb", "docs")
 
 
 # ==========================================================================
@@ -164,11 +166,11 @@ class Orchestrator:
                 else:
                     return self._ai_needed(
                         agent="RTL Agent + Testbench Agent",
-                        task="Generate synthesizable Verilog RTL and a cocotb testbench from the approved spec.",
+                        task="Generate synthesizable SystemVerilog RTL file blocks and a cocotb testbench from the approved spec.",
                         context={
                             "spec": self.state.spec,
                         },
-                        output_schema="rtl/top.v + tests/test_top.py",
+                        output_schema="// FILE: rtl/<name>.sv blocks + tests/test_top.py",
                     )
                 # init-project advances to CODE_GEN — continue loop
                 continue
@@ -237,7 +239,7 @@ class Orchestrator:
         """Apply code changes from a Debug Agent fix plan, then re-simulate.
 
         *fix* is expected to have a ``code_changes`` key:
-            [{"file": "rtl/top.v", "old_snippet": "...", "new_snippet": "..."}, ...]
+            [{"file": "rtl/top.sv", "old_snippet": "...", "new_snippet": "..."}, ...]
         """
         changes = fix.get("code_changes", [])
         if not changes:
@@ -307,7 +309,10 @@ class Orchestrator:
 
     def _is_simple_op(self) -> bool:
         spec = self.state.spec or {}
-        return spec.get("operation", {}).get("kind", "") in SUPPORTED_OPS
+        return (
+            spec.get("design_type", "simple_op") == "simple_op"
+            and spec.get("operation", {}).get("kind", "") in SUPPORTED_OPS
+        )
 
     def _docs_exist(self) -> bool:
         if not self.state.project_dir:
@@ -345,7 +350,7 @@ class Orchestrator:
         print(rc.stdout.strip())
 
         # Load generated code into state
-        rtl_file = project / "rtl" / "top.v"
+        rtl_file = project / "rtl" / "top.sv"
         tb_file = project / "tests" / "test_top.py"
         if rtl_file.is_file():
             self.state.rtl_code = rtl_file.read_text(encoding="utf-8")
@@ -463,6 +468,54 @@ class Orchestrator:
         self.state.save(self.state_path)
 
 
+def parse_file_blocks(agent_output: str) -> dict[str, str]:
+    """Parse // FILE: path blocks emitted by RTL/Testbench agents."""
+    import re
+
+    matches = list(re.finditer(FILE_BLOCK_RE, agent_output))
+    if not matches:
+        raise ValueError("agent output does not contain any // FILE: <path> blocks")
+
+    files: dict[str, str] = {}
+    for index, match in enumerate(matches):
+        rel_path = match.group("path")
+        start = match.end()
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(agent_output)
+        content = agent_output[start:end].strip() + "\n"
+        validate_agent_file_path(rel_path)
+        if rel_path in files:
+            raise ValueError(f"duplicate file block: {rel_path}")
+        files[rel_path] = content
+    return files
+
+
+def validate_agent_file_path(rel_path: str) -> None:
+    path = Path(rel_path)
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError(f"unsafe file path in agent output: {rel_path}")
+    if not path.parts or path.parts[0] not in ALLOWED_AGENT_DIRS:
+        raise ValueError(f"agent output path must start with one of {ALLOWED_AGENT_DIRS}: {rel_path}")
+    if path.parts[0] == "rtl" and path.suffix != ".sv":
+        raise ValueError(f"RTL output must be a .sv file: {rel_path}")
+
+
+def write_agent_file_blocks(project_dir: Path, agent_output: str, force: bool = False) -> list[Path]:
+    """Write parsed agent file blocks under *project_dir* and return written paths."""
+    files = parse_file_blocks(agent_output)
+    written: list[Path] = []
+    project_root = project_dir.resolve()
+    for rel_path, content in files.items():
+        target = (project_root / rel_path).resolve()
+        if not str(target).startswith(str(project_root) + "/"):
+            raise ValueError(f"agent output escapes project directory: {rel_path}")
+        if target.exists() and not force:
+            raise FileExistsError(f"refusing to overwrite existing file without force: {target}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        written.append(target)
+    return written
+
+
 # ==========================================================================
 # CLI
 # ==========================================================================
@@ -498,6 +551,12 @@ def main() -> int:
     stat_p = subparsers.add_parser("status", help="show workflow progress")
     stat_p.add_argument("-s", "--state", required=True, type=Path, help="path to state JSON")
 
+    # ---- write-agent-output ----
+    write_p = subparsers.add_parser("write-agent-output", help="parse // FILE: blocks and write them under a project")
+    write_p.add_argument("-p", "--project-dir", required=True, type=Path, help="project directory")
+    write_p.add_argument("-i", "--input", required=True, type=Path, help="file containing agent output")
+    write_p.add_argument("--force", action="store_true", help="overwrite existing files")
+
     args = parser.parse_args()
 
     # init creates a fresh state using --out as the state path
@@ -505,6 +564,12 @@ def main() -> int:
         orch = Orchestrator(args.out)
         orch.init(args.requirement, args.project_dir, args.max_retries)
         print(f"[orchestrator] state saved to {args.out}")
+        return 0
+
+    if args.command == "write-agent-output":
+        output = args.input.read_text(encoding="utf-8")
+        written = write_agent_file_blocks(args.project_dir, output, force=args.force)
+        print(json.dumps({"written": [str(path) for path in written]}, indent=2, ensure_ascii=False))
         return 0
 
     orch = Orchestrator(args.state)

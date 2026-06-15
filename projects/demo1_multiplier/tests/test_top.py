@@ -113,10 +113,11 @@ def test_top_runner():
     reports.mkdir(parents=True, exist_ok=True)
     os.environ["PYTHONPATH"] = str(Path(__file__).resolve().parent) + os.pathsep + os.environ.get("PYTHONPATH", "")
 
-    runner = get_runner(os.getenv("SIM", "icarus"))
+    runner = get_runner(os.getenv("SIM", "verilator"))
     build_dir = project / "sim_build"
+    rtl_sources = sorted((project / "rtl").glob("*.sv"))
     runner.build(
-        sources=[project / "rtl" / "top.v"],
+        sources=rtl_sources,
         hdl_toplevel=MODULE,
         build_dir=build_dir,
         always=True,

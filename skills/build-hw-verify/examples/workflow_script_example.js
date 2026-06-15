@@ -4,7 +4,7 @@ export const meta = {
   phases: [
     { title: 'Spec', detail: 'Extract structured spec from natural language' },
     { title: 'CodeGen', detail: 'Generate RTL and cocotb testbench' },
-    { title: 'Simulate', detail: 'Run Icarus simulation' },
+    { title: 'Simulate', detail: 'Run Verilator simulation' },
     { title: 'Debug', detail: 'Diagnose failures and apply fixes' },
     { title: 'Report', detail: 'Generate design doc and datasheet' },
   ],
@@ -22,7 +22,7 @@ export const meta = {
 //
 // Prerequisites:
 //   pip install cocotb
-//   conda install -c conda-forge iverilog -y
+//   conda install -c conda-forge verilator -y
 // =============================================================================
 
 // ---------------------------------------------------------------------------
@@ -65,7 +65,8 @@ const specResult = await agent(
       required: ['module_name', 'ports', 'operation'],
       properties: {
         module_name: { type: 'string' },
-        language: { type: 'string', enum: ['verilog', 'systemverilog'] },
+        language: { type: 'string', enum: ['systemverilog'] },
+        design_type: { type: 'string', enum: ['simple_op', 'sequential', 'ip_block'] },
         description: { type: 'string' },
         signed: { type: 'boolean' },
         ports: {
@@ -132,13 +133,13 @@ phase('CodeGen')
 const [rtlCode, tbCode] = await parallel([
   // RTL Agent
   () => agent(
-    `Task: Generate synthesizable Verilog RTL from this approved spec:
+    `Task: Generate synthesizable SystemVerilog RTL from this approved spec:
 
     <spec>
     ${JSON.stringify(specResult, null, 2)}
     </spec>
 
-    Output ONLY the complete Verilog source code. No markdown fences, no explanation.`,
+    Output ONLY // FILE: rtl/<name>.sv blocks. No markdown fences, no explanation.`,
     {
       label: 'rtl-agent',
       phase: 'CodeGen',
@@ -186,10 +187,10 @@ phase('Simulate')
 const doctorResult = await agent(
   `Run the environment check:
   \`\`\`bash
-  python3 ${SKILL_DIR}/scripts/hw_flow.py doctor
+  python3 ${SKILL_DIR}/scripts/hw_flow.py doctor --method cocotb --simulator verilator
   \`\`\`
 
-  Report whether all dependencies (python, cocotb, cocotb runner, iverilog, vvp) are available.
+  Report whether all dependencies (python, cocotb, cocotb runner, verilator) are available.
   If any are missing, state exactly what to install.`,
   { label: 'doctor-check', phase: 'Simulate' }
 )

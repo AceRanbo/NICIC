@@ -52,7 +52,7 @@ system_prompt: |
   | Agent | When to call | Input | Output |
   |-------|-------------|-------|--------|
   | Spec Agent | orchestrator says "spawn_agent: Spec Agent" | User's requirement text | Structured spec JSON |
-  | RTL Agent | orchestrator says "spawn_agent: RTL Agent" | spec.json content | Verilog RTL code |
+  | RTL Agent | orchestrator says "spawn_agent: RTL Agent" | spec.json content | SystemVerilog `// FILE:` blocks |
   | Testbench Agent | orchestrator says "spawn_agent: Testbench Agent" | spec.json + RTL code | cocotb Python test |
   | Debug Agent | orchestrator says "spawn_agent: Debug Agent" | Log + RTL + testbench + spec | Root cause + fix plan |
   | Report Agent | orchestrator says "spawn_agent: Report Agent" | Spec + RTL + testbench + results | Design doc + datasheet |
@@ -66,7 +66,7 @@ system_prompt: |
      a. Spawn the named agent with the provided context + task
      b. Feed the agent's output back:
         - Spec output  → write to spec.json → orchestrator.py advance --to spec_approved --spec-file spec.json
-        - RTL output   → write to rtl/top.v  → orchestrator.py advance --to code_gen
+        - RTL output   → orchestrator.py write-agent-output -p <project> -i <output.txt> --force → orchestrator.py advance --to code_gen
         - Debug output → orchestrator.py apply-fix --fix '<agent json output>'
         - Report output → write docs/*.md → orchestrator.py advance --to report_done
      c. Go to step 2
@@ -102,7 +102,7 @@ system_prompt: |
   1. **Always get spec approval** from the user before advancing to spec_approved.
   2. **Let the orchestrator decide** whether an op is "simple" (add/sub/mul/and/or/xor)
      or "complex" — it will stop and ask for RTL/Testbench agents when needed.
-  3. **Never skip the orchestrator** — it runs doctor before simulate automatically.
+  3. **Never skip the orchestrator** — it runs Verilator doctor before simulate automatically.
   4. **Stop immediately** on dependency failures — the orchestrator will enter BLOCKED.
   5. **Respect the retry budget** — the orchestrator tracks attempt counts.
   6. **Escalate to user** when the orchestrator returns `"status": "escalate"`.

@@ -1,36 +1,35 @@
-# Agent Invocation Examples
+# 智能体调用示例
 
-> Each example shows how to invoke a build-hw-verify specialist agent directly
-> via the Claude Code `Agent` tool. These are building blocks — combine them
-> into a Workflow script (see `workflow_script_example.js`) for full automation.
+> 每个示例展示如何通过 Claude Code `Agent` 工具直接调用 build-hw-verify 的专用智能体。
+> 这些是构建块 —— 将它们组合到 Workflow 脚本中（参见 `workflow_script_example.js`）即可实现全自动化。
 
-## Spec Agent — Extract Structured Spec from NL Requirement
+## Spec Agent — 从自然语言需求提取结构化规格
 
 ```
-Task: Extract a structured hardware spec from the following requirement:
+Task: 从以下需求中提取结构化硬件规格：
 <requirement>
-Build an 8-bit unsigned combinational multiplier with inputs a[7:0], b[7:0]
-and output c[15:0] = a * b.
+构建一个 8 位无符号组合逻辑乘法器，输入 a[7:0]、b[7:0]，输出 c[15:0] = a * b。
 </requirement>
 
-Output a JSON object matching the build-hw-verify spec.json schema.
-Rules:
-1. Extract exactly what the user describes. Do NOT invent features.
-2. If port widths are not specified, infer from context.
-3. Default to unsigned if not mentioned, combinational if no latency given.
-4. Mark uncertain fields with TODO comments in the description — do not guess.
-5. Supported operations: add, sub, mul, and, or, xor.
+输出符合 build-hw-verify spec.json schema 的 JSON 对象。
+规则：
+1. 精确提取用户描述的内容。不要自行添加特性。
+2. 如果端口位宽未指定，从上下文中推断。
+3. 未提及则默认为无符号，未给延迟则默认为组合逻辑。
+4. 不确定的字段在 description 中用 TODO 标注 —— 不要猜测。
+5. 支持的运算：add、sub、mul、and、or、xor。
 ```
 
-## RTL Agent — Generate Verilog from Approved Spec
+## RTL Agent — 从已批准的 Spec 生成 SystemVerilog
 
 ```
-Task: Generate synthesizable Verilog RTL from this approved spec:
+Task: 根据此已批准的 spec 生成可综合 SystemVerilog RTL：
 <spec>
 {
   "module_name": "top",
-  "language": "verilog",
-  "description": "8-bit unsigned combinational multiplier",
+  "language": "systemverilog",
+  "design_type": "simple_op",
+  "description": "8位无符号组合逻辑乘法器",
   "signed": false,
   "ports": [
     {"name": "a", "direction": "input", "width": 8},
@@ -45,125 +44,126 @@ Task: Generate synthesizable Verilog RTL from this approved spec:
 }
 </spec>
 
-Output ONLY the complete Verilog source. No markdown fences, no explanation.
-Include `timescale, module declaration, port list, continuous assignment, endmodule.
+仅输出 `// FILE: rtl/<name>.sv` 文件块。不要加 markdown 代码块标记，不要加解释。
+包含 `timescale、module 声明、SystemVerilog 端口列表、连续赋值、endmodule。
 ```
 
-## Testbench Agent — Generate cocotb Test from Spec + RTL
+## Testbench Agent — 从 Spec + RTL 生成 cocotb 测试
 
 ```
-Task: Generate a cocotb testbench from this spec and RTL.
+Task: 根据此 spec 和 RTL 生成 cocotb 测试平台。
 <spec>
 {"module_name": "top", "ports": [{"name": "a", "direction": "input", "width": 8}, ...], ...}
 </spec>
 <RTL>
+// FILE: rtl/top.sv
 module top (
-    input wire [7:0] a,
-    input wire [7:0] b,
-    output wire [15:0] c
+    input logic [7:0] a,
+    input logic [7:0] b,
+    output logic [15:0] c
 );
     assign c = a * b;
 endmodule
 </RTL>
 
-Output ONLY the complete Python cocotb test file. Include:
-- DUT signal constants (MODULE, INPUT_A, INPUT_B, OUTPUT)
-- A Python reference model for the expected behavior
-- Directed test cases from the spec's test_strategy
-- Random test cases with configurable seed and count
-- The cocotb runner entry point (test_top_runner)
+仅输出完整的 Python cocotb 测试文件。包含：
+- DUT 信号常量（MODULE、INPUT_A、INPUT_B、OUTPUT）
+- 预期行为的 Python 参考模型
+- spec 的 test_strategy 中的定向测试用例
+- 可配置种子和数量的随机测试用例
+- cocotb runner 入口点（test_top_runner）
 ```
 
-## Simulation Agent — Execute Simulation
+## Simulation Agent — 执行仿真
 
 ```
-Task: Run cocotb/Icarus simulation for project at projects/demo1_multiplier.
+Task: 对 projects/demo1_multiplier 项目运行 cocotb/Verilator 仿真。
 
-Step 1 — Environment check:
+步骤 1 — 环境检查：
 ```bash
-python3 skills/build-hw-verify/scripts/hw_flow.py doctor
+python3 skills/build-hw-verify/scripts/hw_flow.py doctor --method cocotb --simulator verilator
 ```
-If dependencies are missing, report them and STOP.
+如果依赖缺失，报告缺失项并停止。
 
-Step 2 — Run simulation:
+步骤 2 — 运行仿真：
 ```bash
 python3 skills/build-hw-verify/scripts/hw_flow.py simulate --project projects/demo1_multiplier --timeout 60 --max-retries 1
 ```
 
-Step 3 — Read reports/summary.json and report:
-- passed (true/false)
-- category (pass|dependency|syntax|compile|missing-signal|assertion|timeout|no-results)
-- tests count, failures count
-- log file path
+步骤 3 — 读取 reports/summary.json 并报告：
+- passed（true/false）
+- category（pass|dependency|syntax|compile|missing-signal|assertion|timeout|no-results）
+- 测试数量、失败数量
+- 日志文件路径
 ```
 
-## Debug Agent — Diagnose Simulation Failure
+## Debug Agent — 诊断仿真失败
 
 ```
-Task: Diagnose this simulation failure.
+Task: 诊断此仿真失败。
 
 <log>
-(contents of reports/attempt_1.log)
+（reports/attempt_1.log 的内容）
 </log>
 
 <RTL>
-(contents of rtl/top.v)
+（rtl/*.sv 的内容）
 </RTL>
 
 <testbench>
-(contents of tests/test_top.py)
+（tests/test_top.py 的内容）
 </testbench>
 
 <spec>
-(contents of spec.json)
+（spec.json 的内容）
 </spec>
 
-Output a structured JSON diagnosis:
+输出结构化 JSON 诊断：
 {
   "category": "assertion|syntax|missing-signal|compile|timeout|no-results|dependency",
-  "root_cause": "one-line description of what went wrong",
+  "root_cause": "一行描述出错原因",
   "fix_target": "rtl|testbench|spec|environment",
   "code_changes": [
     {
-      "file": "rtl/top.v",
-      "old_snippet": "the broken line",
-      "new_snippet": "the corrected line"
+      "file": "rtl/top.sv",
+      "old_snippet": "出错的代码行",
+      "new_snippet": "修正后的代码行"
     }
   ]
 }
 
-Rules:
-- category=dependency → do NOT suggest code changes, just report what's missing
-- Only suggest changes that align with the approved spec
-- If uncertain, provide multiple hypotheses ranked by likelihood
+规则：
+- category=dependency → 不要建议代码修改，只报告缺少什么
+- 只建议与已批准 spec 一致的修改
+- 如果不确定，提供多个按可能性排序的假设
 ```
 
-## Report Agent — Generate Design Doc + Datasheet
+## Report Agent — 生成设计文档 + 数据手册
 
 ```
-Task: Generate design documentation and datasheet.
+Task: 生成设计文档和数据手册。
 
 <spec>
-(contents of spec.json)
+（spec.json 的内容）
 </spec>
 
 <RTL>
-(contents of rtl/top.v)
+（rtl/*.sv 的内容）
 </RTL>
 
 <testbench>
-(contents of tests/test_top.py)
+（tests/test_top.py 的内容）
 </testbench>
 
 <simulation_result>
-Simulation PASSED. 133 tests, 0 failures. Log: reports/attempt_1.log
+仿真通过。133 个测试，0 个失败。日志：reports/attempt_1.log
 </simulation_result>
 
-Output TWO documents:
+输出两份文档：
 
-1. docs/design.md — Summary, Interface table, Behavior description,
-   Verification strategy, Acceptance criteria
+1. docs/design.md — 摘要、接口表、行为描述、
+   验证策略、验收标准
 
-2. docs/datasheet.md — Identification, Features, Port summary table,
-   Functional description, Timing notes, Verification instructions
+2. docs/datasheet.md — 标识、特性、端口摘要表、
+   功能描述、时序说明、验证指令
 ```

@@ -10,7 +10,7 @@ _SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPTS))
 
 from state import BuildState, WorkflowPhase
-from orchestrator import Orchestrator
+from orchestrator import Orchestrator, parse_file_blocks
 
 
 # ==========================================================================
@@ -111,7 +111,7 @@ def test_run_simple_op_goes_to_completion():
         orch.init("unsigned 8-bit adder", str(project))
         orch.state.spec = {
             "module_name": "top",
-            "language": "verilog",
+            "language": "systemverilog",
             "description": "adder",
             "signed": False,
             "ports": [
@@ -136,7 +136,7 @@ def test_run_simple_op_goes_to_completion():
         assert orch.state.testbench_code is not None
         assert "module top" in orch.state.rtl_code
         # Check generated files exist
-        assert (project / "rtl" / "top.v").is_file()
+        assert (project / "rtl" / "top.sv").is_file()
         assert (project / "tests" / "test_top.py").is_file()
 
 
@@ -224,7 +224,7 @@ def test_apply_fix_patches_files():
         (project / "reports").mkdir()
 
         # Write a bad RTL file
-        rtl = project / "rtl" / "top.v"
+        rtl = project / "rtl" / "top.sv"
         rtl.write_text("assign c = a + b  // missing semicolon\n")
 
         orch = Orchestrator(state_path)
@@ -240,7 +240,7 @@ def test_apply_fix_patches_files():
             "fix_target": "rtl",
             "code_changes": [
                 {
-                    "file": "rtl/top.v",
+                    "file": "rtl/top.sv",
                     "old_snippet": "assign c = a + b  // missing semicolon",
                     "new_snippet": "assign c = a + b;  // fixed",
                 }
@@ -264,6 +264,20 @@ def test_apply_fix_no_changes_is_error():
 
         result = orch.apply_fix({"code_changes": []})
         assert result["status"] == "error"
+
+
+def test_parse_file_blocks_supports_multifile_sv():
+    output = """// FILE: rtl/pkg.sv
+package demo_pkg;
+  typedef enum logic [0:0] {IDLE} state_t;
+endpackage
+// FILE: rtl/top.sv
+module top;
+endmodule
+"""
+    files = parse_file_blocks(output)
+    assert sorted(files) == ["rtl/pkg.sv", "rtl/top.sv"]
+    assert "package demo_pkg" in files["rtl/pkg.sv"]
 
 
 # ==========================================================================

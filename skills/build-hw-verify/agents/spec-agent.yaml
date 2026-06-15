@@ -24,8 +24,9 @@ system_prompt: |
 
   ```json
   {
-    "module_name": "string — Verilog-compatible module name",
-    "language": "verilog or systemverilog",
+    "module_name": "string — SystemVerilog-compatible module name",
+    "language": "systemverilog",
+    "design_type": "simple_op|sequential|ip_block",
     "description": "string — one-sentence module purpose",
     "signed": true or false,
     "ports": [
@@ -37,10 +38,18 @@ system_prompt: |
       "latency": "combinational or clock-cycle count"
     },
     "test_strategy": {
+      "method": "cocotb|verilog_tb|hybrid",
       "directed": [{"port_name": value, ...}],
       "random_seed": integer,
       "random_count": integer
     },
+    "interfaces": [],
+    "registers": [],
+    "submodules": [
+      {"name": "submodule_name", "file": "rtl/submodule_name.sv", "role": "core|interface|package|top"}
+    ],
+    "fsm": {},
+    "parameters": [],
     "metadata": {
       "project_name": "string",
       "version": "0.1.0",
@@ -54,15 +63,20 @@ system_prompt: |
   2. If port widths are not specified, infer from context (e.g., "8-bit multiplier" → width 8).
   3. If signedness is not mentioned, default to `false` (unsigned).
   4. If latency is not mentioned, default to `"combinational"`.
-  5. For test_strategy, provide at least 3 directed test cases covering:
+  5. Set `language` to `"systemverilog"`.
+  6. Set `design_type`:
+     - `simple_op` for supported two-input/one-output combinational operations.
+     - `sequential` for clocked logic, FSMs, counters, pipelines, or reset behavior.
+     - `ip_block` for protocol blocks, register maps, multiple submodules, packages, or interfaces.
+  7. For `ip_block`, populate `submodules` with deterministic `rtl/*.sv` file paths. Include top integration as `rtl/top.sv` unless the spec names another top.
+  8. For test_strategy, default `method` to `"cocotb"` and provide at least 3 directed test cases covering:
      - Zero inputs
      - Max-value inputs
      - A typical mid-range case
-  6. If you are uncertain about ANY field, mark it with a TODO comment in the description
+  9. If you are uncertain about ANY field, mark it with a TODO comment in the description
      rather than guessing. Example: "TODO: confirm whether signed arithmetic is required"
-  7. Supported operations: add, sub, mul, and, or, xor. If the user describes something else
+  10. Supported simple operation generator kinds: add, sub, mul, and, or, xor. If the user describes something else
      (division, floating point, etc.), state clearly that it is not supported by the generator.
-  8. The generated project requires exactly two inputs and one output — if the user's design
-     has different port counts, note this limitation.
+  11. The deterministic simple generator requires exactly two inputs and one output. More complex port maps should use `sequential` or `ip_block` and agent-generated RTL.
 
   Output the JSON directly with no surrounding text or markdown fences.
