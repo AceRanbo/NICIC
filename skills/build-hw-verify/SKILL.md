@@ -80,7 +80,7 @@ Supervisor 启动以下专用智能体。每个智能体定义位于 `agents/<na
 |--------|------|----------|------|
 | **Spec Agent** | `agents/spec-agent.yaml` | 用户提供自然语言需求 | 结构化的 `spec.json` |
 | **RTL Agent** | `agents/rtl-agent.yaml` | spec.json 已批准 | `rtl/*.sv` 文件块 |
-| **Testbench Agent** | `agents/testbench-agent.yaml` | spec.json + RTL 就绪 | `tests/test_top.py` |
+| **Testbench Agent** | `agents/testbench-agent.yaml` | spec.json + RTL 就绪 | `tests/*.py`，必须包含 `tests/test_top.py` |
 | **Simulation Agent** | `agents/simulation-agent.yaml` | 项目可仿真 | 结构化的 `SimResult` |
 | **Debug Agent** | `agents/debug-agent.yaml` | 仿真失败 | 根因 + 修复方案 |
 | **Report Agent** | `agents/report-agent.yaml` | 仿真通过 | `docs/design.md`、`docs/datasheet.md` |
@@ -89,7 +89,7 @@ Supervisor 启动以下专用智能体。每个智能体定义位于 `agents/<na
 
 ```
 STATE: RECEIVED        → 用户需求已收到
-STATE: SPEC_DRAFT      → Spec Agent 输出 spec.json，等待用户确认
+STATE: SPEC_DRAFT      → Spec Agent 输出 spec.json，已写入项目目录，等待用户确认
 STATE: SPEC_APPROVED   → 用户确认 spec，可以生成代码
 STATE: CODE_GEN        → RTL + Testbench 已生成
 STATE: CODE_GEN_MULTI  → 多文件 RTL + Testbench 已生成
@@ -108,16 +108,18 @@ STATE: BLOCKED         → 依赖缺失或无法解决的错误
 2. **启动 Spec Agent**：通过 `Agent` 工具调用，注入用户需求。
    使用 `agents/spec-agent.yaml` 的 system prompt 作为指导。
 3. Spec Agent 返回结构化的 JSON 规格。
-4. **将规格提交给用户审批**。展示提取的接口、
-   运算和测试策略。根据用户反馈修改直到确认。
+4. **立即将完整规格写入 `projects/<project>/spec.json`，状态保持 `SPEC_DRAFT` 且 `spec_approved=false`。**
+5. **将完整 `spec.json` 提交给用户审批**：展示文件路径、完整内容或完整内容摘要、
+   提取的接口、运算和测试策略，并明确说明“确认后才会生成 RTL 和测试平台”。
+   根据用户反馈修改直到确认。
 
 ### 阶段 2：代码生成（SPEC_APPROVED → CODE_GEN）
 
-1. 将已批准的 `spec.json` 写入项目目录。
+1. 仅在用户明确批准后进入本阶段；使用项目目录中已审阅的 `spec.json` 作为单一真相源。
 2. 读取 `design_type` 和 `test_strategy.method`；默认分别为 `combinational` 和 `cocotb`。
 3. 启动 RTL Agent，要求它按 `// FILE: rtl/<name>.sv` 协议输出一个或多个 `.sv` 文件。
 4. Supervisor 使用 `orchestrator.py write-agent-output` 或同等解析逻辑将 agent 文件块写入项目目录。
-5. 启动 Testbench Agent，注入 spec + `rtl/*.sv` 内容或摘要，按 `// FILE: tests/test_top.py` 文件块输出 cocotb 测试。
+5. 启动 Testbench Agent，注入 spec + `rtl/*.sv` 内容或摘要。默认按 `single_file` 输出 `// FILE: tests/test_top.py`；当 `test_strategy.layout == "multi_file"` 时可输出多个 `// FILE: tests/*.py` 文件块，但必须包含 `tests/test_top.py` 作为唯一 runner 入口。
 6. `hw_flow.py init-project` 仅作为 legacy/simple scaffold 工具保留，不定义通用工作流。
 
 ### 阶段 3：仿真（CODE_GEN → SIM_RUNNING → SIM_PASSED 或 SIM_FAILED）
@@ -143,7 +145,7 @@ STATE: BLOCKED         → 依赖缺失或无法解决的错误
 1. **启动 Debug Agent**：通过 `Agent` 工具调用，注入：
    - 仿真日志内容
    - 当前 RTL 代码
-   - 当前测试平台代码
+   - 当前测试平台代码（`tests/*.py`，必须包含 `tests/test_top.py` runner）
    - 已批准的 spec.json
 
 2. Debug Agent 返回结构化诊断：
@@ -188,7 +190,7 @@ STATE: BLOCKED         → 依赖缺失或无法解决的错误
 向用户呈现最终交付物：
 - 设计文档（`docs/design.md`）
 - RTL 源码（`rtl/*.sv`）
-- Cocotb 测试平台（`tests/test_top.py`）
+- Cocotb 测试平台（`tests/*.py`，必须包含 `tests/test_top.py`）
 - 数据手册（`docs/datasheet.md`）
 - 流程知识（`skills/build-hw-verify/knowledge_base/knowledge_<taskname>_<YYYY-MM-DD-HHmm>.md`）
 - Skill 改进建议（`skills/build-hw-verify/Improvements/improvement_<taskname>_<YYYY-MM-DD-HHmm>.md`）
@@ -204,7 +206,7 @@ user_requirement:  <原始需求>
 spec:              <spec.json 内容>
 spec_approved:     true/false
 rtl_files:         <rtl/*.sv 文件映射>
-testbench_code:    <tests/test_top.py 内容>
+testbench_code:    <tests/*.py 内容；tests/test_top.py 为唯一 runner>
 sim_passed:        true/false/null
 sim_category:      <分类>
 attempt:           <当前尝试次数>
@@ -243,6 +245,7 @@ improvement_path:  <improvement 文件路径或 null>
   },
   "test_strategy": {
     "method": "cocotb",
+    "layout": "single_file",
     "directed": [
       {"description": "zero operands", "inputs": {"a": 0, "b": 0}, "expected": {"c": 0}},
       {"description": "unit operands", "inputs": {"a": 1, "b": 1}, "expected": {"c": 1}},
@@ -327,7 +330,9 @@ Task: 根据此 spec 和 RTL 生成 cocotb 测试平台。
 Spec: <spec.json>
 RTL: <rtl/*.sv 内容或摘要>
 
-只输出 `// FILE: tests/test_top.py` 文件块。
+当 `test_strategy.layout` 缺省或为 `single_file` 时，只输出 `// FILE: tests/test_top.py`。
+当 `test_strategy.layout == "multi_file"` 时，可输出多个 `// FILE: tests/*.py` 文件块，
+但必须包含 `tests/test_top.py`，且它是唯一 runner 入口。
 ```
 
 **Simulation Agent：**
@@ -343,7 +348,7 @@ Task: 运行 <project_dir> 项目的 cocotb/Verilator 仿真。
 Task: 诊断此仿真失败。
 Log: <attempt_N.log 内容>
 RTL: <rtl/*.sv>
-Testbench: <tests/test_top.py>
+Testbench: <tests/*.py，包含 tests/test_top.py runner>
 Spec: <spec.json>
 
 输出结构化诊断 JSON，包含 root_cause、fix_target 和 code_changes。
@@ -354,7 +359,7 @@ Spec: <spec.json>
 Task: 生成设计文档和数据手册。
 Spec: <spec.json>
 RTL: <rtl/*.sv>
-Testbench: <tests/test_top.py>
+Testbench: <tests/*.py，包含 tests/test_top.py runner>
 Simulation: <PASS/FAIL、测试数量、日志路径>
 
 输出 design.md 和 datasheet.md。
@@ -381,7 +386,7 @@ Inputs:
 | 当前状态 | 条件 | 下一状态 | 动作 |
 |----------|------|----------|------|
 | RECEIVED | — | SPEC_DRAFT | 启动 Spec Agent |
-| SPEC_DRAFT | 用户批准 | SPEC_APPROVED | 写入 spec.json |
+| SPEC_DRAFT | 用户批准 | SPEC_APPROVED | 使用已审阅的 spec.json |
 | SPEC_DRAFT | 用户拒绝 | SPEC_DRAFT | 与用户一起修订 spec |
 | SPEC_APPROVED | 已批准 spec | CODE_GEN | 启动 RTL Agent，然后 Testbench Agent |
 | CODE_GEN | — | SIM_RUNNING | 运行 doctor + simulate |
@@ -398,7 +403,7 @@ Inputs:
 
 - `docs/design.md` 中已批准的设计文档
 - `rtl/` 下的 RTL 源码
-- `tests/` 下的 Cocotb 验证
+- `tests/` 下的 Cocotb 验证（`tests/test_top.py` 为唯一 runner）
 - `docs/datasheet.md` 中的数据手册
 - `skills/build-hw-verify/knowledge_base/` 下的流程知识沉淀
 - `skills/build-hw-verify/Improvements/` 下的 skill 改进建议

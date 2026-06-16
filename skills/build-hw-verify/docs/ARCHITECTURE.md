@@ -130,7 +130,7 @@ Supervisor                    Specialist Agent
 
 ```
 输入: spec.json + RTL 代码
-输出: cocotb Python 测试文件
+输出: cocotb Python 测试文件集合，必须包含 `tests/test_top.py` runner
 职责:
   - 生成 DUT 实例化代码
   - 定向测试用例
@@ -220,7 +220,7 @@ Supervisor                    Specialist Agent
                         ┌─────────────┐
                         │  Spec Agent │
                         └──────┬──────┘
-                               │ spec.json
+                               │ spec.json written for review
                                ▼
                      ┌─────────────────┐
                      │ User Approval?  │
@@ -277,7 +277,7 @@ class BuildState:
     spec_approved: bool
     # 代码阶段
     rtl_code: str | None        # rtl/*.sv 内容或摘要
-    testbench_code: str | None  # tests/test_top.py 内容
+    testbench_code: str | None  # tests/*.py 内容，tests/test_top.py 为 runner
     # 仿真阶段
     sim_result: SimResult | None
     # 迭代控制

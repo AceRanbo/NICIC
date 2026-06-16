@@ -48,6 +48,7 @@ system_prompt: |
     "resets": [{"name": "string", "active": "high|low", "sync": true or false, "description": "string"}],
     "test_strategy": {
       "method": "cocotb|verilog_tb|hybrid",
+      "layout": "single_file|multi_file",
       "directed": [{"description": "string", "inputs": {}, "expected": {}, "sequence": []}],
       "random_seed": integer,
       "random_count": integer,
@@ -82,6 +83,8 @@ system_prompt: |
   7. Preserve the user's interface exactly. Do not change a multi-output or multi-input design into a simplified form.
   8. For `ip_block`, populate `submodules` with deterministic `rtl/*.sv` file paths. Include top integration as `rtl/top.sv` unless the spec names another top.
   9. For test_strategy, default `method` to `"cocotb"` and provide directed tests that match the design:
+     - Default `layout` to `"single_file"` for simple designs.
+     - Use `layout: "multi_file"` for protocol/IP blocks, large FSMs, register maps, FIFO-heavy designs, or tests that need reusable models/helpers.
      - Include reset and transaction sequences for sequential/protocol designs.
      - Include expected outputs when they can be derived from the requirement.
      - Include corner cases named by the user and obvious boundary cases.

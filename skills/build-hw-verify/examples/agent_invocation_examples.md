@@ -66,7 +66,9 @@ module top (
 endmodule
 </RTL>
 
-仅输出 `// FILE: tests/test_top.py` 文件块，内容是完整的 Python cocotb 测试文件。包含：
+当 `test_strategy.layout` 缺省或为 `single_file` 时，仅输出 `// FILE: tests/test_top.py` 文件块。
+当 `test_strategy.layout == "multi_file"` 时，可额外输出 `// FILE: tests/*.py` helper/model 文件块，
+但必须包含 `tests/test_top.py` 作为唯一 runner。内容包含：
 - DUT 信号/端口常量（MODULE、PORTS、CLOCKS、RESETS 等）
 - 预期行为的 Python 参考模型
 - spec 的 test_strategy 中的定向测试用例
@@ -111,7 +113,7 @@ Task: 诊断此仿真失败。
 </RTL>
 
 <testbench>
-（tests/test_top.py 的内容）
+（tests/*.py 的内容，包含 tests/test_top.py runner）
 </testbench>
 
 <spec>
@@ -152,7 +154,7 @@ Task: 生成设计文档和数据手册。
 </RTL>
 
 <testbench>
-（tests/test_top.py 的内容）
+（tests/*.py 的内容，包含 tests/test_top.py runner）
 </testbench>
 
 <simulation_result>

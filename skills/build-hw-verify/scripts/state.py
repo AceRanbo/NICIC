@@ -137,7 +137,7 @@ class BuildState:
 
     # ---- code phase ------------------------------------------------------
     rtl_code: str | None = None  # rtl/*.sv 内容或摘要
-    testbench_code: str | None = None  # tests/test_top.py 内容
+    testbench_code: str | None = None  # tests/*.py 内容；tests/test_top.py 为 runner
 
     # ---- simulation phase ------------------------------------------------
     sim_result: SimResult | None = None  # type: ignore[valid-type]

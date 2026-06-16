@@ -17,10 +17,12 @@ states:
         trigger: "supervisor spawns Spec Agent"
 
   SPEC_DRAFT:
-    description: "Spec Agent 已输出 spec.json，等待用户确认"
+    description: "Spec Agent 已输出 spec.json，已写入项目目录，等待用户确认"
     on_enter:
-      - "展示 spec.json 给用户"
+      - "write complete draft to projects/<project>/spec.json"
+      - "展示完整 spec.json 路径和内容给用户"
       - "标注不确定字段"
+      - "不要生成 RTL 或 testbench"
     transitions:
       - to: SPEC_APPROVED
         trigger: "user approves spec"
@@ -31,7 +33,7 @@ states:
   SPEC_APPROVED:
     description: "用户已确认，可以生成代码"
     on_enter:
-      - "write spec.json to project directory"
+      - "use the user-reviewed project spec.json as source of truth"
     transitions:
       - to: CODE_GEN
         trigger: "approved spec is ready"

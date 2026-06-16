@@ -135,6 +135,12 @@
           "enum": ["cocotb", "verilog_tb", "hybrid"],
           "default": "cocotb"
         },
+        "layout": {
+          "type": "string",
+          "enum": ["single_file", "multi_file"],
+          "default": "single_file",
+          "description": "Cocotb testbench file layout. Use single_file for simple designs; use multi_file for protocol/IP tests that need helper modules. tests/test_top.py remains the required runner entrypoint."
+        },
         "directed": {
           "type": "array",
           "minItems": 1,

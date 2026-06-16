@@ -277,7 +277,10 @@ def command_simulate(
 
     runner = project_dir / "tests" / "test_top.py"
     if not runner.is_file():
-        raise SystemExit(f"missing cocotb runner: {runner}")
+        raise SystemExit(
+            f"missing cocotb runner entrypoint: {runner}; "
+            "testbench outputs must include tests/test_top.py"
+        )
 
     attempts: list[SimResult] = []
     for attempt in range(1, max_retries + 1):

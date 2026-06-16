@@ -22,8 +22,11 @@ Usage (called by the Supervisor agent)::
     # Advance as far as deterministic steps allow
     orchestrator.py run -s state.json
 
-    # After AI produces a spec, feed it back
-    orchestrator.py advance -s state.json --to spec_approved --spec-file spec.json
+    # After AI produces a spec draft, write it for review and stop for approval
+    orchestrator.py advance -s state.json --to spec_draft --spec-file spec.json
+
+    # After the user approves that exact spec
+    orchestrator.py advance -s state.json --to spec_approved
 
     # After AI diagnoses a failure, apply the fix and re-simulate
     orchestrator.py apply-fix -s state.json --fix '{"code_changes":[...]}'
@@ -115,15 +118,26 @@ class Orchestrator:
             sys.exit(2)
 
         # --- guards ---
+        if new_phase == WorkflowPhase.SPEC_DRAFT:
+            spec_file = kwargs.get("spec_file")
+            if spec_file:
+                self._load_spec_file(spec_file)
+            self.state.spec_approved = False
+            self._write_spec()
+
         if new_phase == WorkflowPhase.SPEC_APPROVED:
             spec_file = kwargs.get("spec_file")
             if spec_file:
-                spec_path = Path(spec_file)
-                if not spec_path.is_file():
-                    print(f"error: spec file not found: {spec_file}", file=sys.stderr)
+                self._load_spec_file(spec_file)
+            elif self.state.spec is None:
+                project_spec = Path(self.state.project_dir) / "spec.json"
+                if project_spec.is_file():
+                    self._load_spec_file(str(project_spec))
+                else:
+                    print("error: cannot approve spec before a spec draft is loaded", file=sys.stderr)
                     sys.exit(1)
-                self.state.spec = json.loads(spec_path.read_text(encoding="utf-8"))
             self.state.spec_approved = True
+            self._write_spec()
 
         if new_phase == WorkflowPhase.CODE_GEN:
             self._load_project_sources_into_state()
@@ -156,10 +170,17 @@ class Orchestrator:
                 )
 
             if phase == WorkflowPhase.SPEC_DRAFT:
+                spec_path = self._write_spec()
+                extra: dict[str, Any] = {
+                    "spec": self.state.spec,
+                    "spec_approved": False,
+                }
+                if spec_path is not None:
+                    extra["spec_path"] = str(spec_path)
                 return self._result(
                     "waiting",
-                    "spec is drafted; waiting for user approval",
-                    {"spec": self.state.spec},
+                    "spec draft is written; present the full spec.json to the user and wait for approval",
+                    extra,
                 )
 
             if phase == WorkflowPhase.SPEC_APPROVED:
@@ -174,7 +195,7 @@ class Orchestrator:
                     context={
                         "spec": self.state.spec,
                     },
-                    output_schema="// FILE: rtl/<name>.sv blocks + // FILE: tests/test_top.py",
+                    output_schema="// FILE: rtl/<name>.sv blocks + // FILE: tests/*.py blocks including tests/test_top.py",
                 )
 
             if phase == WorkflowPhase.CODE_GEN:
@@ -345,24 +366,27 @@ class Orchestrator:
         print(rc.stdout.strip())
 
         # Load generated code into state
-        rtl_file = project / "rtl" / "top.sv"
-        tb_file = project / "tests" / "test_top.py"
-        if rtl_file.is_file():
-            self.state.rtl_code = rtl_file.read_text(encoding="utf-8")
-        if tb_file.is_file():
-            self.state.testbench_code = tb_file.read_text(encoding="utf-8")
+        self._load_project_sources_into_state()
 
         self.state.advance_to(WorkflowPhase.CODE_GEN)
         self._save()
 
-    def _write_spec(self) -> None:
-        """Write the approved spec into the project directory."""
+    def _load_spec_file(self, spec_file: str) -> None:
+        spec_path = Path(spec_file)
+        if not spec_path.is_file():
+            print(f"error: spec file not found: {spec_file}", file=sys.stderr)
+            sys.exit(1)
+        self.state.spec = json.loads(spec_path.read_text(encoding="utf-8"))
+
+    def _write_spec(self) -> Path | None:
+        """Write the current spec into the project directory."""
         if not self.state.project_dir or self.state.spec is None:
-            return
+            return None
         project = Path(self.state.project_dir)
         spec_path = project / "spec.json"
         spec_path.parent.mkdir(parents=True, exist_ok=True)
         spec_path.write_text(json.dumps(self.state.spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        return spec_path
 
     def _load_project_sources_into_state(self) -> None:
         """Load agent-generated RTL and testbench files into BuildState."""
@@ -375,9 +399,12 @@ class Orchestrator:
         if rtl_parts:
             self.state.rtl_code = "\n".join(rtl_parts)
 
-        tb_file = project / "tests" / "test_top.py"
-        if tb_file.is_file():
-            self.state.testbench_code = tb_file.read_text(encoding="utf-8")
+        tb_parts: list[str] = []
+        for tb_file in sorted((project / "tests").glob("*.py")):
+            rel_path = tb_file.relative_to(project).as_posix()
+            tb_parts.append(f"// FILE: {rel_path}\n{tb_file.read_text(encoding='utf-8')}")
+        if tb_parts:
+            self.state.testbench_code = "\n".join(tb_parts)
 
     def _step_simulate(self) -> None:
         """Run hw_flow.py simulate and update state from result."""
@@ -522,9 +549,20 @@ def validate_agent_file_path(rel_path: str) -> None:
         raise ValueError(f"documentation output must be a .md file: {rel_path}")
 
 
+def validate_testbench_file_set(files: dict[str, str]) -> None:
+    test_paths = sorted(path for path in files if path.startswith("tests/") and path.endswith(".py"))
+    if not test_paths:
+        return
+    if "tests/test_top.py" not in files:
+        raise ValueError("testbench output must include tests/test_top.py as the runner entrypoint")
+    if "def test_top_runner" not in files["tests/test_top.py"]:
+        raise ValueError("tests/test_top.py must define test_top_runner()")
+
+
 def write_agent_file_blocks(project_dir: Path, agent_output: str, force: bool = False) -> list[Path]:
     """Write parsed agent file blocks under *project_dir* and return written paths."""
     files = parse_file_blocks(agent_output)
+    validate_testbench_file_set(files)
     written: list[Path] = []
     project_root = project_dir.resolve()
     for rel_path, content in files.items():

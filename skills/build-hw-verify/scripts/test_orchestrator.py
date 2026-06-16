@@ -54,6 +54,48 @@ def test_advance_to_spec_approved():
         assert orch.state.spec == {"module_name": "top", "operation": {"kind": "add"}}
 
 
+def test_advance_to_spec_draft_writes_review_file_without_approval():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        project = Path(tmp) / "proj"
+        source_spec = Path(tmp) / "draft.json"
+        spec = {"module_name": "top", "operation": {"kind": "add"}}
+        source_spec.write_text(json.dumps(spec), encoding="utf-8")
+
+        orch = Orchestrator(state_path)
+        orch.init("adder", str(project))
+        orch.advance_to("spec_draft", spec_file=str(source_spec))
+
+        project_spec = project / "spec.json"
+        assert orch.state.phase == WorkflowPhase.SPEC_DRAFT
+        assert not orch.state.spec_approved
+        assert orch.state.spec == spec
+        assert json.loads(project_spec.read_text(encoding="utf-8")) == spec
+
+        result = orch.run()
+        assert result["status"] == "waiting"
+        assert result["spec_approved"] is False
+        assert result["spec_path"] == str(project_spec)
+
+
+def test_advance_to_spec_approved_reuses_draft_spec_file():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        project = Path(tmp) / "proj"
+        source_spec = Path(tmp) / "draft.json"
+        spec = {"module_name": "top", "operation": {"kind": "add"}}
+        source_spec.write_text(json.dumps(spec), encoding="utf-8")
+
+        orch = Orchestrator(state_path)
+        orch.init("adder", str(project))
+        orch.advance_to("spec_draft", spec_file=str(source_spec))
+        orch.advance_to("spec_approved")
+
+        assert orch.state.phase == WorkflowPhase.SPEC_APPROVED
+        assert orch.state.spec_approved
+        assert orch.state.spec == spec
+
+
 def test_advance_rejects_bad_phase():
     with TemporaryDirectory() as tmp:
         state_path = Path(tmp) / "state.json"
@@ -290,6 +332,60 @@ def test_top_runner():
     assert "test_top_runner" in files["tests/test_top.py"]
 
 
+def test_write_agent_file_blocks_supports_multifile_testbench():
+    with TemporaryDirectory() as tmp:
+        project = Path(tmp) / "proj"
+        output = """// FILE: rtl/top.sv
+module top;
+endmodule
+// FILE: tests/models.py
+def expected(value):
+    return value
+// FILE: tests/test_top.py
+from models import expected
+
+def test_top_runner():
+    pass
+"""
+        written = write_agent_file_blocks(project, output, force=True)
+
+        assert sorted(path.relative_to(project).as_posix() for path in written) == [
+            "rtl/top.sv",
+            "tests/models.py",
+            "tests/test_top.py",
+        ]
+        assert (project / "tests" / "models.py").is_file()
+        assert "test_top_runner" in (project / "tests" / "test_top.py").read_text(encoding="utf-8")
+
+
+def test_write_agent_file_blocks_requires_test_top_for_tests_bundle():
+    with TemporaryDirectory() as tmp:
+        project = Path(tmp) / "proj"
+        output = """// FILE: tests/models.py
+def expected(value):
+    return value
+"""
+        try:
+            write_agent_file_blocks(project, output, force=True)
+            assert False, "missing tests/test_top.py should fail"
+        except ValueError as exc:
+            assert "tests/test_top.py" in str(exc)
+
+
+def test_write_agent_file_blocks_requires_test_top_runner_function():
+    with TemporaryDirectory() as tmp:
+        project = Path(tmp) / "proj"
+        output = """// FILE: tests/test_top.py
+def helper():
+    pass
+"""
+        try:
+            write_agent_file_blocks(project, output, force=True)
+            assert False, "missing test_top_runner should fail"
+        except ValueError as exc:
+            assert "test_top_runner" in str(exc)
+
+
 def test_advance_to_code_gen_loads_agent_generated_sources():
     with TemporaryDirectory() as tmp:
         state_path = Path(tmp) / "state.json"
@@ -309,6 +405,33 @@ def test_top_runner():
 
         assert "module top" in (orch.state.rtl_code or "")
         assert "test_top_runner" in (orch.state.testbench_code or "")
+
+
+def test_advance_to_code_gen_loads_multifile_testbench_bundle():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        project = Path(tmp) / "proj"
+        orch = Orchestrator(state_path)
+        orch.init("test", str(project))
+
+        output = """// FILE: rtl/top.sv
+module top;
+endmodule
+// FILE: tests/models.py
+def expected(value):
+    return value
+// FILE: tests/test_top.py
+from models import expected
+
+def test_top_runner():
+    pass
+"""
+        write_agent_file_blocks(project, output, force=True)
+        orch.advance_to("code_gen")
+
+        assert "// FILE: tests/models.py" in (orch.state.testbench_code or "")
+        assert "// FILE: tests/test_top.py" in (orch.state.testbench_code or "")
+        assert "def expected" in (orch.state.testbench_code or "")
 
 
 # ==========================================================================

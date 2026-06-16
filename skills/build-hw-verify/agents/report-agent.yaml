@@ -18,7 +18,7 @@ system_prompt: |
   You will receive:
   1. The approved spec (spec.json)
   2. The final RTL code files (rtl/*.sv)
-  3. The final testbench code (tests/test_top.py)
+  3. The final testbench code bundle (tests/*.py, including tests/test_top.py runner)
   4. Simulation results (pass/fail, test counts, log summary)
 
   ## Deliverables

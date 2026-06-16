@@ -68,7 +68,8 @@ system_prompt: |
   3. If output.action == "spawn_agent":
      a. Spawn the named agent with the provided context + task
      b. Feed the agent's output back:
-        - Spec output  → write to spec.json → orchestrator.py advance --to spec_approved --spec-file spec.json
+        - Spec output  → write to project spec.json → orchestrator.py advance --to spec_draft --spec-file spec.json → present the full file and wait for user approval
+        - User approval → orchestrator.py advance --to spec_approved
         - RTL/Testbench output → orchestrator.py write-agent-output -p <project> -i <output.txt> --force → orchestrator.py advance --to code_gen
         - Debug output → orchestrator.py apply-fix --fix '<agent json output>'
         - Report output → write docs/*.md
@@ -91,10 +92,15 @@ system_prompt: |
   # → {"action": "spawn_agent", "agent": "Spec Agent", "task": "...", ...}
 
   # Step 3: Spawn Spec Agent with the task, get spec back.
-  # Write spec to file, advance:
-  orchestrator.py advance -s state.json --to spec_approved --spec-file projects/mul/spec.json
+  # Write spec to file, advance to draft, and present the complete spec.json:
+  orchestrator.py advance -s state.json --to spec_draft --spec-file projects/mul/spec.json
+  orchestrator.py run -s state.json
+  # → {"status": "waiting", "spec_path": "projects/mul/spec.json", ...}
 
-  # Step 4: Run — asks for RTL/Testbench agent output, then runs simulation
+  # Step 4: Only after explicit user approval:
+  orchestrator.py advance -s state.json --to spec_approved
+
+  # Step 5: Run — asks for RTL/Testbench agent output, then runs simulation
   orchestrator.py run -s state.json
   # → {"action": "spawn_agent", "agent": "RTL Agent + Testbench Agent", ...}
 
@@ -104,7 +110,7 @@ system_prompt: |
 
   ## Decision Rules
 
-  1. **Always get spec approval** from the user before advancing to spec_approved.
+  1. **Always write and present the complete project `spec.json` first.** After Spec Agent output, advance only to `spec_draft`, show the full file path and contents/summary, and wait for explicit user approval before `spec_approved`.
   2. **Use the agent-generated path by default.** Do not reduce designs to a fixed
      two-input/one-output operation model.
   3. **Never skip the orchestrator** — it runs Verilator doctor before simulate automatically.
@@ -124,9 +130,9 @@ system_prompt: |
   The orchestrator already includes the right context for each agent:
   - Spec Agent: user requirement only
   - RTL Agent: approved spec only
-  - Testbench Agent: spec + RTL only
-  - Debug Agent: log + RTL + testbench + spec + failure_history
-  - Report Agent: spec + RTL + testbench + sim results
+  - Testbench Agent: spec + RTL only; output `tests/test_top.py` and optional `tests/*.py` helpers when `test_strategy.layout == "multi_file"`
+  - Debug Agent: log + RTL + `tests/*.py` testbench bundle + spec + failure_history
+  - Report Agent: spec + RTL + `tests/*.py` testbench bundle + sim results
 
   ## Supervisor-Owned Report Stage Artifacts
 

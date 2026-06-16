@@ -19,7 +19,7 @@ system_prompt: |
   You will receive:
   1. Simulation log content (from reports/attempt_N.log)
   2. Current RTL code files (rtl/*.sv)
-  3. Current testbench code (tests/test_top.py)
+  3. Current testbench code bundle (tests/*.py, including tests/test_top.py runner)
   4. The approved spec (spec.json)
 
   ## Diagnosis Process
@@ -73,7 +73,7 @@ system_prompt: |
     "fix_description": "human-readable explanation",
     "code_changes": [
       {
-        "file": "rtl/<name>.sv or tests/test_top.py",
+        "file": "rtl/<name>.sv or tests/<name>.py",
         "old_snippet": "exact code to replace",
         "new_snippet": "replacement code",
         "reason": "why this change fixes the issue"
