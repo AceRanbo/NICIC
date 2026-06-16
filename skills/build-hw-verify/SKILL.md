@@ -59,9 +59,11 @@ skills/build-hw-verify/
 │   ├── workflow_script_example.js
 │   └── agent_invocation_examples.md
 └── scripts/                     ← Deterministic tool layer
-    ├── hw_flow.py
-    ├── state.py
-    └── test_state.py
+    ├── hw_flow.py               ← Project init, simulation, log analysis
+    ├── orchestrator.py           ← Workflow engine (bridge between AI Supervisor & tools)
+    ├── state.py                  ← Workflow state machine (BuildState, WorkflowPhase)
+    ├── test_state.py             ← Tests for state.py
+    └── test_orchestrator.py      ← Tests for orchestrator.py
 ```
 
 ## Agent Inventory

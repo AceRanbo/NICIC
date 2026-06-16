@@ -6,7 +6,7 @@
 
 ### TASK-001: 重构 skills/build-hw-verify 文件夹结构
 
-- **状态**: pending
+- **状态**: completed
 - **优先级**: high
 - **描述**: 对 `skills/build-hw-verify/` 目录进行结构化重组，使其更模块化、可维护、对用户友好。
 
@@ -121,15 +121,15 @@ skills/build-hw-verify/
 
 #### 验收标准
 
-- [ ] `docs/` 目录存在，包含 ARCHITECTURE.md 和 VALIDATION.md
-- [ ] `schemas/spec.schema.json` 是合法的 JSON Schema（可用 `check-jsonschema` 验证）
-- [ ] `templates/` 目录包含 4 个 `.j2` 模板，`hw_flow.py` 改为从模板文件加载（使用 `jinja2`）
-- [ ] `examples/` 目录包含 `workflow_script_example.js` 和 `agent_invocation_examples.md`
-- [ ] `agents/openai.yaml` 已移到根目录并重命名为 `skill.yaml`
-- [ ] `agents/` 目录只包含 7 个 agent YAML 文件（spec/rtl/testbench/simulation/debug/report/supervisor）
-- [ ] SKILL.md 中的路径引用已更新
-- [ ] `python3 skills/build-hw-verify/scripts/hw_flow.py init-project --spec <spec> --out <dir> --force` 行为不变
-- [ ] `python3 skills/build-hw-verify/scripts/test_state.py` 全部通过
+- [x] `docs/` 目录存在，包含 ARCHITECTURE.md 和 VALIDATION.md
+- [x] `schemas/spec.schema.json` 是合法的 JSON Schema（可用 `check-jsonschema` 验证）
+- [x] `templates/` 目录包含 4 个 `.j2` 模板，`hw_flow.py` 改为从模板文件加载（使用 `jinja2`）
+- [x] `examples/` 目录包含 `workflow_script_example.js` 和 `agent_invocation_examples.md`
+- [x] `agents/openai.yaml` 已移到根目录并重命名为 `skill.yaml`
+- [x] `agents/` 目录只包含 7 个 agent YAML 文件（spec/rtl/testbench/simulation/debug/report/supervisor）
+- [x] SKILL.md中的路径引用已更新
+- [x] `python3 skills/build-hw-verify/scripts/hw_flow.py init-project --spec <spec> --out <dir> --force` 行为不变
+- [x] `python3 skills/build-hw-verify/scripts/test_state.py` 全部通过
 
 #### 备注
 
