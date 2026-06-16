@@ -99,14 +99,14 @@ Supervisor                    Specialist Agent
 职责:
   - 提取模块名称、功能描述
   - 推断端口 (名称/方向/位宽)
-  - 推断操作类型 (add/sub/mul/and/or/xor)
+  - 提取行为类型、接口语义、时序/协议约束
   - 判断有符号/无符号
   - 判断组合逻辑/时序逻辑
   - 推断延迟 (combinational / N cycles)
   - 设计测试策略 (定向 + 随机)
 边界:
   - 不确定时标注 TODO，不猜测
-  - 不支持的操作类型明确拒绝
+  - 不确定或未说明的行为明确标注 TODO
 ```
 
 ### 4.2 RTL Agent — SystemVerilog 代码生成
@@ -192,6 +192,21 @@ Supervisor                    Specialist Agent
 边界:
   - 不修改 RTL 或测试代码
   - 基于已确认的 spec 和实际仿真结果生成
+  - 不生成流程 knowledge 或 skill 改进建议；这些是 Supervisor 的 Report 阶段产物
+```
+
+### 4.7 Supervisor Report 复盘产物
+
+```
+输入: agent 交互摘要 + 失败历史 + Debug 修复记录 + 最终仿真结果 + skill 问题观察
+输出: knowledge + skill 改进建议
+职责:
+  - 生成 skills/build-hw-verify/knowledge_base/knowledge_<taskname>_<timestamp>.md
+  - 生成 skills/build-hw-verify/Improvements/improvement_<taskname>_<timestamp>.md
+  - 管理 Improvements/history 归档规则
+边界:
+  - 不让 Report Agent 生成复盘产物
+  - knowledge 和 improvement 必须来自 Supervisor 对整个流程的复盘
 ```
 
 ## 5. Workflow 图

@@ -1,7 +1,7 @@
 # 智能体调用示例
 
 > 每个示例展示如何通过 Claude Code `Agent` 工具直接调用 build-hw-verify 的专用智能体。
-> 这些是构建块 —— 将它们组合到 Workflow 脚本中（参见 `workflow_script_example.js`）即可实现全自动化。
+> 这些是构建块 —— Supervisor 可以按工作流状态将它们组合成端到端自动化。
 
 ## Spec Agent — 从自然语言需求提取结构化规格
 
@@ -17,7 +17,7 @@ Task: 从以下需求中提取结构化硬件规格：
 2. 如果端口位宽未指定，从上下文中推断。
 3. 未提及则默认为无符号，未给延迟则默认为组合逻辑。
 4. 不确定的字段在 description 中用 TODO 标注 —— 不要猜测。
-5. 支持的运算：add、sub、mul、and、or、xor。
+5. 保留用户描述的真实接口和行为，不限制端口数量或操作类型。
 ```
 
 ## RTL Agent — 从已批准的 Spec 生成 SystemVerilog
@@ -28,7 +28,7 @@ Task: 根据此已批准的 spec 生成可综合 SystemVerilog RTL：
 {
   "module_name": "top",
   "language": "systemverilog",
-  "design_type": "simple_op",
+  "design_type": "combinational",
   "description": "8位无符号组合逻辑乘法器",
   "signed": false,
   "ports": [
@@ -66,8 +66,8 @@ module top (
 endmodule
 </RTL>
 
-仅输出完整的 Python cocotb 测试文件。包含：
-- DUT 信号常量（MODULE、INPUT_A、INPUT_B、OUTPUT）
+仅输出 `// FILE: tests/test_top.py` 文件块，内容是完整的 Python cocotb 测试文件。包含：
+- DUT 信号/端口常量（MODULE、PORTS、CLOCKS、RESETS 等）
 - 预期行为的 Python 参考模型
 - spec 的 test_strategy 中的定向测试用例
 - 可配置种子和数量的随机测试用例
@@ -166,4 +166,22 @@ Task: 生成设计文档和数据手册。
 
 2. docs/datasheet.md — 标识、特性、端口摘要表、
    功能描述、时序说明、验证指令
+```
+
+## Supervisor — Report 阶段复盘产物
+
+```
+Task: Supervisor 在 Report 阶段生成流程 knowledge 和 skill 改进建议。
+
+Inputs:
+- Agent 交互摘要
+- 失败历史与 Debug 修复记录
+- 最终验证结果
+- 流程中暴露的 skill 问题
+
+输出：
+1. skills/build-hw-verify/knowledge_base/knowledge_<taskname>_<timestamp>.md —
+   问题、根因、解决方案、可复用原则
+2. skills/build-hw-verify/Improvements/improvement_<taskname>_<timestamp>.md —
+   当前 skill 问题、建议修改点、验收标准、状态 proposed
 ```

@@ -93,6 +93,7 @@ system_prompt: |
   - Test counts
   - Attempt history (if multiple attempts)
   - Log file paths
+  - Paths for design.md and datasheet.md
 
   ## Rules
   1. Base everything on the APPROVED spec and ACTUAL simulation results.
@@ -100,4 +101,5 @@ system_prompt: |
   3. Include exact commands to reproduce simulation.
   4. If simulation failed and retry budget is exhausted, clearly state what failed and why.
   5. Do not invent features or results not present in the input data.
-  6. Output documents individually with clear section markers.
+  6. Do not generate workflow knowledge or skill improvement proposals; those are Supervisor-owned artifacts.
+  7. Output documents individually with clear section markers.

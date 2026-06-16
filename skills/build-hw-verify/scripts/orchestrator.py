@@ -58,8 +58,7 @@ import hw_flow  # noqa: E402
 # Constants
 # ==========================================================================
 
-SUPPORTED_OPS = {"add", "sub", "mul", "and", "or", "xor"}
-FILE_BLOCK_RE = r"(?m)^// FILE:\s*(?P<path>[A-Za-z0-9_./-]+\.sv)\s*$"
+FILE_BLOCK_RE = r"(?m)^// FILE:\s*(?P<path>[A-Za-z0-9_./-]+\.(?:sv|py|md))\s*$"
 ALLOWED_AGENT_DIRS = ("rtl", "tests", "tb", "docs")
 
 
@@ -126,6 +125,9 @@ class Orchestrator:
                 self.state.spec = json.loads(spec_path.read_text(encoding="utf-8"))
             self.state.spec_approved = True
 
+        if new_phase == WorkflowPhase.CODE_GEN:
+            self._load_project_sources_into_state()
+
         self.state.advance_to(new_phase)
         self._save()
         print(f"[orchestrator] advanced to {self.state.phase.value}")
@@ -161,19 +163,19 @@ class Orchestrator:
                 )
 
             if phase == WorkflowPhase.SPEC_APPROVED:
-                if self._is_simple_op():
-                    self._step_init_project()
-                else:
-                    return self._ai_needed(
-                        agent="RTL Agent + Testbench Agent",
-                        task="Generate synthesizable SystemVerilog RTL file blocks and a cocotb testbench from the approved spec.",
-                        context={
-                            "spec": self.state.spec,
-                        },
-                        output_schema="// FILE: rtl/<name>.sv blocks + tests/test_top.py",
-                    )
-                # init-project advances to CODE_GEN — continue loop
-                continue
+                self._write_spec()
+                return self._ai_needed(
+                    agent="RTL Agent + Testbench Agent",
+                    task=(
+                        "Generate synthesizable SystemVerilog RTL file blocks and a cocotb testbench "
+                        "from the approved spec. Preserve the full interface and behavior; do not "
+                        "reduce the design to a fixed two-input/one-output operation model."
+                    ),
+                    context={
+                        "spec": self.state.spec,
+                    },
+                    output_schema="// FILE: rtl/<name>.sv blocks + // FILE: tests/test_top.py",
+                )
 
             if phase == WorkflowPhase.CODE_GEN:
                 self._step_simulate()
@@ -307,13 +309,6 @@ class Orchestrator:
     # Internal steps
     # ======================================================================
 
-    def _is_simple_op(self) -> bool:
-        spec = self.state.spec or {}
-        return (
-            spec.get("design_type", "simple_op") == "simple_op"
-            and spec.get("operation", {}).get("kind", "") in SUPPORTED_OPS
-        )
-
     def _docs_exist(self) -> bool:
         if not self.state.project_dir:
             return False
@@ -359,6 +354,30 @@ class Orchestrator:
 
         self.state.advance_to(WorkflowPhase.CODE_GEN)
         self._save()
+
+    def _write_spec(self) -> None:
+        """Write the approved spec into the project directory."""
+        if not self.state.project_dir or self.state.spec is None:
+            return
+        project = Path(self.state.project_dir)
+        spec_path = project / "spec.json"
+        spec_path.parent.mkdir(parents=True, exist_ok=True)
+        spec_path.write_text(json.dumps(self.state.spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    def _load_project_sources_into_state(self) -> None:
+        """Load agent-generated RTL and testbench files into BuildState."""
+        if not self.state.project_dir:
+            return
+        project = Path(self.state.project_dir)
+        rtl_parts: list[str] = []
+        for rtl_file in sorted((project / "rtl").glob("*.sv")):
+            rtl_parts.append(f"// FILE: rtl/{rtl_file.name}\n{rtl_file.read_text(encoding='utf-8')}")
+        if rtl_parts:
+            self.state.rtl_code = "\n".join(rtl_parts)
+
+        tb_file = project / "tests" / "test_top.py"
+        if tb_file.is_file():
+            self.state.testbench_code = tb_file.read_text(encoding="utf-8")
 
     def _step_simulate(self) -> None:
         """Run hw_flow.py simulate and update state from result."""
@@ -497,6 +516,10 @@ def validate_agent_file_path(rel_path: str) -> None:
         raise ValueError(f"agent output path must start with one of {ALLOWED_AGENT_DIRS}: {rel_path}")
     if path.parts[0] == "rtl" and path.suffix != ".sv":
         raise ValueError(f"RTL output must be a .sv file: {rel_path}")
+    if path.parts[0] in {"tests", "tb"} and path.suffix != ".py":
+        raise ValueError(f"testbench output must be a .py file: {rel_path}")
+    if path.parts[0] == "docs" and path.suffix != ".md":
+        raise ValueError(f"documentation output must be a .md file: {rel_path}")
 
 
 def write_agent_file_blocks(project_dir: Path, agent_output: str, force: bool = False) -> list[Path]:

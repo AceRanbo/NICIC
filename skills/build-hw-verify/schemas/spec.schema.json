@@ -19,9 +19,9 @@
     },
     "design_type": {
       "type": "string",
-      "enum": ["simple_op", "sequential", "ip_block"],
-      "default": "simple_op",
-      "description": "Design complexity class used to choose single-file or multi-file RTL generation."
+      "enum": ["combinational", "sequential", "ip_block"],
+      "default": "combinational",
+      "description": "Design class used to choose agent-generation strategy. Use combinational for pure combinational logic, sequential for clocked logic/FSMs/pipelines, and ip_block for protocol blocks, register maps, or multi-module designs."
     },
     "description": {
       "type": "string",
@@ -35,7 +35,7 @@
     "ports": {
       "type": "array",
       "minItems": 1,
-      "description": "Module ports. The deterministic simple_op generator requires exactly two inputs and one output; agent-generated sequential/ip_block designs may use richer interfaces.",
+      "description": "Top-level module ports. Any number of input, output, or inout ports is allowed when the design requires it.",
       "items": {
         "type": "object",
         "required": ["name", "direction", "width"],
@@ -46,11 +46,18 @@
           },
           "direction": {
             "type": "string",
-            "enum": ["input", "output"]
+            "enum": ["input", "output", "inout"]
           },
           "width": {
             "type": "integer",
             "minimum": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "description": "Semantic role such as clock, reset, data, valid, ready, address, write_data, read_data, or interrupt."
           }
         },
         "additionalProperties": false
@@ -58,23 +65,67 @@
     },
     "operation": {
       "type": "object",
-      "required": ["kind"],
       "properties": {
         "kind": {
           "type": "string",
-          "description": "Operation kind. The deterministic simple_op generator supports add, sub, mul, and, or, xor; agent-generated designs may use domain-specific values."
+          "description": "Domain-specific behavior category such as arithmetic, fifo, arbiter, counter, protocol_adapter, register_file, or custom."
         },
         "expression": {
           "type": "string",
-          "description": "Human-readable expression, e.g. 'c = a * b'."
+          "description": "Human-readable behavior expression when one concise expression is sufficient."
         },
         "latency": {
           "type": "string",
           "default": "combinational",
           "description": "Latency in clock cycles, or 'combinational'."
+        },
+        "semantics": {
+          "type": "string",
+          "description": "Precise behavioral notes when the design is not captured by a simple expression."
         }
       },
       "additionalProperties": true
+    },
+    "behavior": {
+      "type": "object",
+      "description": "Detailed functional behavior for designs that need more than a single operation expression.",
+      "properties": {
+        "summary": {"type": "string"},
+        "reset": {"type": "string"},
+        "transactions": {"type": "array", "items": {"type": "object"}},
+        "invariants": {"type": "array", "items": {"type": "string"}},
+        "corner_cases": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "clocks": {
+      "type": "array",
+      "description": "Clock ports and timing assumptions.",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string"},
+          "period_ns": {"type": "number"},
+          "description": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "resets": {
+      "type": "array",
+      "description": "Reset ports and polarity/synchronization assumptions.",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string"},
+          "active": {"type": "string", "enum": ["high", "low"]},
+          "sync": {"type": "boolean"},
+          "description": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
     },
     "test_strategy": {
       "type": "object",
@@ -87,7 +138,7 @@
         "directed": {
           "type": "array",
           "minItems": 1,
-          "description": "Directed test vectors.",
+          "description": "Directed tests. Each item may include inputs, expected outputs, sequence steps, and a description.",
           "items": {
             "type": "object"
           }
@@ -100,6 +151,16 @@
           "type": "integer",
           "minimum": 0,
           "default": 128
+        },
+        "coverage": {
+          "type": "array",
+          "description": "Functional coverage goals or scenarios.",
+          "items": {"type": "string"}
+        },
+        "assertions": {
+          "type": "array",
+          "description": "Behavioral assertions the testbench should check.",
+          "items": {"type": "string"}
         }
       },
       "additionalProperties": false

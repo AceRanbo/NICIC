@@ -1,7 +1,6 @@
 ---
 name: build-hw-verify
-description: 将自然语言硬件需求转化为设计文档、多文件 SystemVerilog 生成、cocotb/Verilator 仿真、有界失败迭代及最终 Markdown 数据手册交付的 RTL/IP 设计与验证自动化工作流。当 Codex 需要创建或更新硬件模块、IP 块、cocotb 测试、仿真报告、设计文档或 SystemVerilog 项目的数据手册时使用。
-repo: https://github.com/Sakuralispa/cocotb
+description: 将自然语言硬件需求转化为设计文档、多文件 SystemVerilog 生成、cocotb/Verilator 仿真、有界失败迭代、最终 Markdown 数据手册、流程 knowledge 和 Skill 改进建议交付的 RTL/IP 设计与验证自动化工作流。当 Codex 需要创建或更新硬件模块、IP 块、cocotb 测试、仿真报告、设计文档、知识沉淀或 SystemVerilog 项目的数据手册时使用。
 ---
 
 # Build HW Verify
@@ -40,6 +39,7 @@ skills/build-hw-verify/
 ├── docs/                        ← 补充文档
 │   ├── ARCHITECTURE.md
 │   └── VALIDATION.md
+├── knowledge_base/              ← Report 阶段沉淀的问题、方案和可复用原则
 ├── agents/                      ← 专家智能体定义（YAML）
 │   ├── spec-agent.yaml
 │   ├── rtl-agent.yaml
@@ -56,12 +56,20 @@ skills/build-hw-verify/
 │   ├── design.md.j2
 │   └── datasheet.md.j2
 ├── examples/                    ← 使用示例与智能体模板
-│   ├── workflow_script_example.js
 │   └── agent_invocation_examples.md
 └── scripts/                     ← 确定性工具层
     ├── hw_flow.py
     ├── state.py
     └── test_state.py
+```
+
+相关改进目录：
+
+```
+skills/build-hw-verify/Improvements/
+├── improvement_<taskname>_<YYYY-MM-DD-HHmm>.md
+└── history/
+    └── improvement_<taskname>_<created_timestamp>_done_<done_timestamp>.md
 ```
 
 ## 智能体清单
@@ -89,7 +97,7 @@ STATE: SIM_RUNNING     → Simulation Agent 正在执行
 STATE: SIM_PASSED      → 仿真通过 → 进入 REPORT
 STATE: SIM_FAILED      → 仿真失败 → 进入 DEBUG
 STATE: DEBUG_DONE      → Debug Agent 输出修复方案
-STATE: REPORT_DONE     → 文档已生成
+STATE: REPORT_DONE     → 文档、knowledge 和改进建议已生成
 STATE: DELIVERED       → 最终交付完成
 STATE: BLOCKED         → 依赖缺失或无法解决的错误
 ```
@@ -106,14 +114,11 @@ STATE: BLOCKED         → 依赖缺失或无法解决的错误
 ### 阶段 2：代码生成（SPEC_APPROVED → CODE_GEN）
 
 1. 将已批准的 `spec.json` 写入项目目录。
-2. 读取 `design_type` 和 `test_strategy.method`；默认分别为 `simple_op` 和 `cocotb`。
-3. 对于简单的生成式运算（`design_type: "simple_op"` 且 operation 为 add/sub/mul/and/or/xor），使用确定性脚本：
-```bash
-python3 skills/build-hw-verify/scripts/hw_flow.py init-project --spec <spec.json> --out <project_dir> --force
-```
-4. 对于 `sequential` 或 `ip_block`，启动 RTL Agent，要求它按 `// FILE: rtl/<name>.sv` 协议输出一个或多个 `.sv` 文件。
-5. Supervisor 使用 `orchestrator.py write-agent-output` 或同等解析逻辑将文件块写入项目目录。
-6. 启动 Testbench Agent，注入 spec + `rtl/*.sv` 内容或摘要，将 cocotb 测试写入 `tests/test_top.py`。
+2. 读取 `design_type` 和 `test_strategy.method`；默认分别为 `combinational` 和 `cocotb`。
+3. 启动 RTL Agent，要求它按 `// FILE: rtl/<name>.sv` 协议输出一个或多个 `.sv` 文件。
+4. Supervisor 使用 `orchestrator.py write-agent-output` 或同等解析逻辑将 agent 文件块写入项目目录。
+5. 启动 Testbench Agent，注入 spec + `rtl/*.sv` 内容或摘要，按 `// FILE: tests/test_top.py` 文件块输出 cocotb 测试。
+6. `hw_flow.py init-project` 仅作为 legacy/simple scaffold 工具保留，不定义通用工作流。
 
 ### 阶段 3：仿真（CODE_GEN → SIM_RUNNING → SIM_PASSED 或 SIM_FAILED）
 
@@ -163,10 +168,20 @@ python3 skills/build-hw-verify/scripts/hw_flow.py init-project --spec <spec.json
 
 ### 阶段 5：报告生成（SIM_PASSED → REPORT_DONE）
 
-1. **启动 Report Agent**：通过 `Agent` 工具调用，注入 spec + RTL + testbench + 仿真结果。
-2. 将生成的文档写入 `docs/design.md` 和 `docs/datasheet.md`。
-3. 或者，将 `init-project` 生成的现有文档作为基础，用 Report Agent
-   的输出进行增强。
+1. **启动 Report Agent**：通过 `Agent` 工具调用，注入 spec + RTL + testbench + 仿真结果；Report Agent 只生成设计文档和数据手册。
+2. 将 Report Agent 生成的设计文档写入 `docs/design.md`，数据手册写入 `docs/datasheet.md`。
+3. **Supervisor 复盘完整流程**：汇总 spec → RTL → testbench → simulation → debug → report 的关键决策、agent 交互摘要、失败历史、修复记录和最终验证结果。
+4. **Supervisor 生成流程知识**：写入 `skills/build-hw-verify/knowledge_base/knowledge_<taskname>_<YYYY-MM-DD-HHmm>.md`，内容聚焦“问题 → 根因 → 解决方案 → 可复用原则”。
+5. **Supervisor 生成 skill 改进建议**：写入 `skills/build-hw-verify/Improvements/improvement_<taskname>_<YYYY-MM-DD-HHmm>.md`，内容聚焦工作流、agent prompt、schema、脚本或模板中暴露的问题与验收标准。
+6. `<taskname>` 使用 `spec.metadata.project_name`；若不存在则使用 `spec.module_name`；再不存在则使用 `hardware_task`。时间戳使用本地时间，格式为 `YYYY-MM-DD-HHmm`。
+7. 或者，将 `init-project` 生成的现有文档作为基础，用 Report Agent 的输出进行增强。
+
+### Improvements 归档规则
+
+1. 活跃改进建议保留在 `skills/build-hw-verify/Improvements/improvement_*.md`。
+2. 改进完成后，在对应文件中追加完成记录，至少包含完成时间、改动摘要和验证结果。
+3. 将文件移动到 `skills/build-hw-verify/Improvements/history/improvement_<taskname>_<created_timestamp>_done_<done_timestamp>.md`。
+4. 移动后不要在 `skills/build-hw-verify/Improvements/` 下保留同名活跃文件。
 
 ### 阶段 6：交付（DELIVERED）
 
@@ -175,6 +190,8 @@ python3 skills/build-hw-verify/scripts/hw_flow.py init-project --spec <spec.json
 - RTL 源码（`rtl/*.sv`）
 - Cocotb 测试平台（`tests/test_top.py`）
 - 数据手册（`docs/datasheet.md`）
+- 流程知识（`skills/build-hw-verify/knowledge_base/knowledge_<taskname>_<YYYY-MM-DD-HHmm>.md`）
+- Skill 改进建议（`skills/build-hw-verify/Improvements/improvement_<taskname>_<YYYY-MM-DD-HHmm>.md`）
 - 仿真摘要（测试数量、通过/失败、日志路径）
 - 清晰的状态声明
 
@@ -193,6 +210,9 @@ sim_category:      <分类>
 attempt:           <当前尝试次数>
 max_retries:       3
 failure_history:   [{attempt, category, fix_applied}, ...]
+agent_interactions:<各 agent 输入/输出摘要>
+knowledge_path:    <knowledge 文件路径或 null>
+improvement_path:  <improvement 文件路径或 null>
 ```
 
 ## JSON Spec
@@ -204,7 +224,7 @@ failure_history:   [{attempt, category, fix_applied}, ...]
 {
   "module_name": "top",
   "language": "systemverilog",
-  "design_type": "simple_op",
+  "design_type": "combinational",
   "description": "8位无符号组合逻辑乘法器",
   "signed": false,
   "ports": [
@@ -217,12 +237,16 @@ failure_history:   [{attempt, category, fix_applied}, ...]
     "expression": "c = a * b",
     "latency": "combinational"
   },
+  "behavior": {
+    "summary": "sum continuously equals a times b",
+    "corner_cases": ["zero operands", "maximum operands"]
+  },
   "test_strategy": {
     "method": "cocotb",
     "directed": [
-      {"a": 0, "b": 0},
-      {"a": 1, "b": 1},
-      {"a": 255, "b": 255}
+      {"description": "zero operands", "inputs": {"a": 0, "b": 0}, "expected": {"c": 0}},
+      {"description": "unit operands", "inputs": {"a": 1, "b": 1}, "expected": {"c": 1}},
+      {"description": "maximum operands", "inputs": {"a": 255, "b": 255}, "expected": {"c": 65025}}
     ],
     "random_seed": 20260520,
     "random_count": 128
@@ -236,12 +260,13 @@ failure_history:   [{attempt, category, fix_applied}, ...]
 ```
 
 支持的 `design_type`：
-- `simple_op`：简单二输入一输出组合逻辑，可生成单个 `rtl/top.sv`。
+- `combinational`：纯组合逻辑，端口数量不限。
 - `sequential`：时序逻辑，通常生成 `rtl/top.sv` 与必要的 package/interface/helper 文件。
 - `ip_block`：IP 级模块，按 `submodules` 计划生成多个 `rtl/*.sv` 文件。
 
-支持的简单生成式运算类型：`add`、`sub`、`mul`、`and`、`or`、`xor`。
-对于其他设计，保持同一项目布局，但通过 RTL/Testbench Agent 生成多文件 RTL 和验证。
+操作类型不限制在固定枚举内。对于算术、协议、FIFO、寄存器块、仲裁器、
+状态机或自定义数据通路，都保持同一项目布局，并通过 RTL/Testbench Agent
+生成 RTL 和验证。
 
 ## 命令
 
@@ -293,7 +318,7 @@ Task: 从以下需求中提取结构化硬件规格：
 Task: 根据此已批准的 spec 生成可综合 SystemVerilog RTL：
 <spec.json 内容>
 
-只输出 `// FILE: rtl/<name>.sv` 文件块。`simple_op` 可单文件；`ip_block` 必须按 spec.submodules 输出多文件。
+只输出 `// FILE: rtl/<name>.sv` 文件块。单文件设计可只输出 `rtl/top.sv`；`ip_block` 应按 spec.submodules 输出多文件。
 ```
 
 **Testbench Agent：**
@@ -302,7 +327,7 @@ Task: 根据此 spec 和 RTL 生成 cocotb 测试平台。
 Spec: <spec.json>
 RTL: <rtl/*.sv 内容或摘要>
 
-只输出完整的 Python 测试文件。
+只输出 `// FILE: tests/test_top.py` 文件块。
 ```
 
 **Simulation Agent：**
@@ -335,7 +360,20 @@ Simulation: <PASS/FAIL、测试数量、日志路径>
 输出 design.md 和 datasheet.md。
 ```
 
-完整工作流脚本示例：`examples/workflow_script_example.js`
+**Supervisor Report 阶段复盘产物：**
+```
+Task: Supervisor 在 Report 阶段生成流程 knowledge 和 skill 改进建议。
+Inputs:
+- Agent interactions: <规格/RTL/Testbench/Simulation/Debug/Report 交互摘要>
+- Failure history: <失败分类、根因、修复记录>
+- Final verification: <PASS/FAIL、测试数量、日志路径>
+- Skill issues observed: <流程中暴露的 agent/schema/script/template 问题>
+
+输出：
+- skills/build-hw-verify/knowledge_base/knowledge_<taskname>_<timestamp>.md
+- skills/build-hw-verify/Improvements/improvement_<taskname>_<timestamp>.md
+```
+
 各智能体详细调用示例：`examples/agent_invocation_examples.md`
 
 ## 路由决策表
@@ -345,16 +383,14 @@ Simulation: <PASS/FAIL、测试数量、日志路径>
 | RECEIVED | — | SPEC_DRAFT | 启动 Spec Agent |
 | SPEC_DRAFT | 用户批准 | SPEC_APPROVED | 写入 spec.json |
 | SPEC_DRAFT | 用户拒绝 | SPEC_DRAFT | 与用户一起修订 spec |
-| SPEC_APPROVED | 简单运算（add/sub/mul/...） | CODE_GEN | 运行 init-project 脚本 |
-| SPEC_APPROVED | design_type == sequential | CODE_GEN | 启动 RTL Agent，然后 Testbench Agent |
-| SPEC_APPROVED | design_type == ip_block | CODE_GEN_MULTI | 按 submodules 生成多文件 RTL，然后生成 Testbench |
+| SPEC_APPROVED | 已批准 spec | CODE_GEN | 启动 RTL Agent，然后 Testbench Agent |
 | CODE_GEN | — | SIM_RUNNING | 运行 doctor + simulate |
 | SIM_RUNNING | PASS | SIM_PASSED | → REPORT_DONE |
 | SIM_RUNNING | FAIL | SIM_FAILED | 启动 Debug Agent |
 | SIM_FAILED | attempt < max_retries | CODE_GEN | 应用修复，必要时重新生成 |
 | SIM_FAILED | attempt >= max_retries | DELIVERED | 交付失败报告 |
 | SIM_FAILED | category=dependency | BLOCKED | 报告依赖问题 |
-| REPORT_DONE | — | DELIVERED | 呈现所有交付物 |
+| REPORT_DONE | — | DELIVERED | 呈现所有交付物（含 knowledge 和 improvement 路径） |
 
 ## 交付清单
 
@@ -364,5 +400,7 @@ Simulation: <PASS/FAIL、测试数量、日志路径>
 - `rtl/` 下的 RTL 源码
 - `tests/` 下的 Cocotb 验证
 - `docs/datasheet.md` 中的数据手册
+- `skills/build-hw-verify/knowledge_base/` 下的流程知识沉淀
+- `skills/build-hw-verify/Improvements/` 下的 skill 改进建议
 - `reports/` 下的仿真日志和摘要
 - 清晰声明仿真是通过、失败还是因依赖缺失无法运行

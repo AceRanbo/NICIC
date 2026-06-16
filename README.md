@@ -81,10 +81,6 @@ cocotb/
 ├── documents/                        # 项目级参考文档
 │   ├── ARCHITECTURE.md               # 全仓库架构说明，解释分层设计、文件关系和引用路径
 │   └── gitlab-guide.md               # GitLab 使用指南，覆盖 SSH、分支、合并请求与协作流程
-├── Improvements/                     # 复盘与改进建议目录，用于沉淀 Skill 设计经验
-│   ├── RETROSPECTIVE.md              # 稀疏矩阵乘法器等复杂设计的流程复盘
-│   ├── RETROSPECTIVE copy.md         # SPI 控制器调试与流程复盘记录
-│   └── skill_improvement_proposal.md # 对 schema、RTL 生成、多文件支持、验证流程的改进方案
 ├── skills/                           # Skill 源码根目录
 │   └── build-hw-verify/              # 核心硬件设计与验证 Skill
 │       ├── SKILL.md                  # Skill 入口说明，定义触发条件、智能体清单、状态机阶段和交付规则
@@ -93,6 +89,9 @@ cocotb/
 │       ├── docs/                     # Skill 内部设计文档
 │       │   ├── ARCHITECTURE.md       # 多智能体编排架构、状态管理和 agents-as-tools 设计细节
 │       │   └── VALIDATION.md         # 对 Skill 架构设计进行验证，说明它如何满足多智能体工作流目标
+│       ├── knowledge_base/           # Supervisor 在 Report 阶段生成的流程 knowledge
+│       ├── Improvements/             # Supervisor 在 Report 阶段生成的活跃 Skill 改进建议
+│       │   └── history/              # 已完成改进建议归档
 │       ├── agents/                   # 专家智能体 YAML 定义，供 Supervisor 作为工具调用
 │       │   ├── supervisor-agent.yaml # 主控智能体，负责状态推进、路由、重试和最终交付
 │       │   ├── spec-agent.yaml       # 规格智能体，将自然语言需求转换为结构化 spec.json
@@ -175,7 +174,8 @@ flowchart TD
     K -- 通过 --> L[Simulation Agent / hw_flow.py simulate]
     L --> M{仿真通过?}
     M -- 是 --> N[Report Agent 生成 docs]
-    N --> O[DELIVERED]
+    N --> N2[Supervisor 生成 knowledge + improvement]
+    N2 --> O[DELIVERED]
     M -- 否 --> P[Debug Agent 分析日志]
     P --> Q{可自动修复且未超过重试?}
     Q -- 是 --> R[Supervisor 应用修复]
@@ -198,6 +198,7 @@ flowchart TD
 | 8. 失败分析 | 仿真日志、RTL、testbench、spec、失败历史 | 根因分类、`fix_target`、`code_changes` | Debug Agent；`hw_flow.py analyze-log` | `debug-agent.yaml`、`workflow.yaml` 重试策略 |
 | 9. 修复与重试 | Debug Agent 的修复 JSON | 更新后的 RTL/testbench/spec，重新进入 `CODE_GEN` 或 `SPEC_DRAFT` | Supervisor Edit；可用 `orchestrator.py apply-fix` | `orchestrator.py`、`state.py` |
 | 10. 报告生成 | 批准 spec、最终 RTL、最终 testbench、仿真结果 | `docs/design.md`、`docs/datasheet.md`、交付摘要 | Report Agent | `report-agent.yaml`、`templates/design.md.j2`、`templates/datasheet.md.j2` |
+| 10B. 复盘沉淀 | Agent 交互摘要、失败历史、Debug 修复记录、最终验证结果、流程中暴露的 skill 问题 | knowledge、skill 改进建议 | Supervisor | `SKILL.md`、`supervisor-agent.yaml`、`workflow.yaml` |
 | 11. 最终交付 | 文档、RTL、测试、报告、状态文件 | `DELIVERED` 或 `BLOCKED` 的清晰结论 | Supervisor | `SKILL.md` 交付清单、`reports/summary.json` |
 
 ## 常用命令
@@ -249,6 +250,8 @@ python3 -m pytest skills/build-hw-verify/scripts/test_orchestrator.py
 | `tests/test_top.py` | cocotb 测试平台。 |
 | `docs/design.md` | 设计说明文档。 |
 | `docs/datasheet.md` | 数据手册。 |
+| `skills/build-hw-verify/knowledge_base/knowledge_<taskname>_<timestamp>.md` | Report 阶段沉淀的流程 knowledge。 |
+| `skills/build-hw-verify/Improvements/improvement_<taskname>_<timestamp>.md` | Report 阶段由 Supervisor 生成的 Skill 改进建议。 |
 | `reports/attempt_N.log` | 第 N 次仿真日志。 |
 | `reports/results.xml` | cocotb 测试结果。 |
 | `reports/summary.json` | 仿真结构化摘要，供 Supervisor 和 Report Agent 使用。 |

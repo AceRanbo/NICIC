@@ -4,7 +4,7 @@
 
 ## 1. 项目概述
 
-cocotb 是一个**多智能体 RTL 设计与验证自动化平台**，将自然语言硬件需求转化为经过仿真验证的 SystemVerilog RTL、cocotb 测试平台、设计文档和数据手册。
+cocotb 是一个**多智能体 RTL 设计与验证自动化平台**，将自然语言硬件需求转化为经过仿真验证的 SystemVerilog RTL、cocotb 测试平台、设计文档、数据手册、流程 knowledge 和 Skill 改进建议。
 
 核心价值：用户输入自然语言硬件需求 → 系统自动完成规格提取、RTL 生成、测试平台编写、仿真执行、失败调试、文档输出。
 
@@ -21,11 +21,6 @@ cocotb/
 │   ├── ARCHITECTURE.md                     # 【本文档】项目架构说明
 │   └── gitlab-guide.md                     # GitLab 使用指南
 │
-├── Improvements/                          # 复盘与改进建议
-│   ├── RETROSPECTIVE.md                    # demo5 稀疏矩阵乘法器复盘
-│   ├── RETROSPECTIVE copy.md              # SPI 控制器复盘
-│   └── skill_improvement_proposal.md       # Skill 改进方案
-│
 ├── projects/                              # 设计项目（输入/输出）
 │   ├── demo1_multiplier/                   # 【完整示例】8位乘法器
 │   │   ├── spec.json                       #   结构化硬件规格
@@ -40,37 +35,41 @@ cocotb/
 │   ├── demo4_sram/                         # SRAM 控制器（仅 sim_build）
 │   └── demo5_sparse_mmult/                 # 稀疏矩阵乘法器（仅 sim_build）
 │
-└── skills/build-hw-verify/                 # 核心 Skill：多智能体硬件验证
-    ├── SKILL.md                            #   Skill 入口：编排指南与路由表
-    ├── skill.yaml                           #   Skill 元数据（名称、描述、默认提示词）
-    ├── workflow.yaml                        #   形式化状态机定义（8状态 + 回边）
-    ├── docs/                                #   深度文档
-    │   ├── ARCHITECTURE.md                  #     多 Agent 协作架构设计
-    │   └── VALIDATION.md                    #     设计验证（对照 ChatGPT 讨论）
-    ├── agents/                              #   专家智能体定义（7个 YAML）
-    │   ├── supervisor-agent.yaml            #     主控协调器
-    │   ├── spec-agent.yaml                  #     需求 → 结构化规格
-    │   ├── rtl-agent.yaml                   #     规格 → SystemVerilog RTL
-    │   ├── testbench-agent.yaml             #     规格+RTL → cocotb 测试
-    │   ├── simulation-agent.yaml            #     执行仿真 + 报告结果
-    │   ├── debug-agent.yaml                 #     失败分析 + 修复建议
-    │   └── report-agent.yaml                #     生成设计文档 + 数据手册
-    ├── schemas/                             #   结构化数据 Schema
-    │   └── spec.schema.json                 #     spec.json 的 JSON Schema 定义
-    ├── templates/                           #   Jinja2 代码生成模板
-    │   ├── rtl_top.sv.j2                    #     SystemVerilog RTL 模板
-    │   ├── test_top.py.j2                   #     cocotb 测试平台模板
-    │   ├── design.md.j2                     #     设计文档模板
-    │   └── datasheet.md.j2                  #     数据手册模板
-    ├── examples/                            #   使用示例
-    │   ├── workflow_script_example.js       #     完整 Workflow 脚本示例
-    │   └── agent_invocation_examples.md     #     各 Agent 独立调用示例
-    └── scripts/                             #   确定性工具层（Python）
-        ├── hw_flow.py                       #     核心工具：环境检查、项目生成、仿真、日志分析
-        ├── state.py                         #     状态管理：BuildState 数据模型
-        ├── orchestrator.py                  #     工作流引擎：确定性步骤 + AI 门控
-        ├── test_state.py                    #     state.py 的单元测试
-        └── test_orchestrator.py             #     orchestrator.py 的单元测试
+└── skills/                                 # Skill 源码和改进建议
+    └── build-hw-verify/                    # 核心 Skill：多智能体硬件验证
+        ├── SKILL.md                         #   Skill 入口：编排指南与路由表
+        ├── skill.yaml                       #   Skill 元数据（名称、描述、默认提示词）
+        ├── workflow.yaml                    #   形式化状态机定义（8状态 + 回边）
+        ├── docs/                            #   深度文档
+        │   ├── ARCHITECTURE.md              #     多 Agent 协作架构设计
+        │   └── VALIDATION.md                #     设计验证（对照 ChatGPT 讨论）
+        ├── knowledge_base/                  #   Supervisor Report 阶段流程 knowledge
+        ├── Improvements/                    #   Supervisor Report 阶段 Skill 改进建议
+        │   └── history/                     #     已完成改进建议归档
+        ├── agents/                          #   专家智能体定义（7个 YAML）
+        │   ├── supervisor-agent.yaml        #     主控协调器
+        │   ├── spec-agent.yaml              #     需求 → 结构化规格
+        │   ├── rtl-agent.yaml               #     规格 → SystemVerilog RTL
+        │   ├── testbench-agent.yaml         #     规格+RTL → cocotb 测试
+        │   ├── simulation-agent.yaml        #     执行仿真 + 报告结果
+        │   ├── debug-agent.yaml             #     失败分析 + 修复建议
+        │   └── report-agent.yaml            #     生成设计文档 + 数据手册
+        ├── schemas/                         #   结构化数据 Schema
+        │   └── spec.schema.json             #     spec.json 的 JSON Schema 定义
+        ├── templates/                       #   Jinja2 代码生成模板
+        │   ├── rtl_top.sv.j2                #     SystemVerilog RTL 模板
+        │   ├── test_top.py.j2               #     cocotb 测试平台模板
+        │   ├── design.md.j2                 #     设计文档模板
+        │   └── datasheet.md.j2              #     数据手册模板
+        ├── examples/                        #   使用示例
+        │   ├── workflow_script_example.js   #     完整 Workflow 脚本示例
+        │   └── agent_invocation_examples.md #     各 Agent 独立调用示例
+        └── scripts/                         #   确定性工具层（Python）
+            ├── hw_flow.py                   #     核心工具：环境检查、项目生成、仿真、日志分析
+            ├── state.py                     #     状态管理：BuildState 数据模型
+            ├── orchestrator.py              #     工作流引擎：确定性步骤 + AI 门控
+            ├── test_state.py                #     state.py 的单元测试
+            └── test_orchestrator.py         #     orchestrator.py 的单元测试
 ```
 
 ## 3. 分层架构
@@ -95,7 +94,8 @@ cocotb/
 ├─────────────────────────────────────────────────────────────────┤
 │                    项目输出层 (Project Artifacts)                  │
 │  projects/demo*/  (spec.json → RTL → testbench → docs → reports) │
-│  Improvements/ (复盘与改进建议)                                    │
+│  skills/build-hw-verify/knowledge_base/ (流程 knowledge)           │
+│  skills/build-hw-verify/Improvements/ (Skill 改进建议与归档)       │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -117,13 +117,12 @@ cocotb/
 | `ARCHITECTURE.md` | **本文档**：描述整个项目的文件架构、分层设计和内在引用关系 | `README.md` | 整个项目 |
 | `gitlab-guide.md` | GitLab 使用指南，涵盖 SSH 配置、分支策略、MR 工作流、CI/CD 等 | — | — |
 
-### 4.3 改进建议目录 (`Improvements/`)
+### 4.3 改进建议目录 (`skills/build-hw-verify/Improvements/`)
 
 | 文件 | 用途 | 被谁引用 | 引用谁 |
 |------|------|----------|--------|
-| `RETROSPECTIVE.md` | demo5 稀疏矩阵乘法器复盘：记录各阶段关键决策、做对/做错的选择、通用设计原则、流程改进建议 | — | `hw_flow.py`, `demo5_sparse_mmult/` |
-| `RETROSPECTIVE copy.md` | SPI 控制器复盘：记录 3 轮仿真调试过程、多驱动冲突修复、同步器边沿检测等 | — | `hw_flow.py`, `demo3_uart/` |
-| `skill_improvement_proposal.md` | Skill 改进方案：提出 spec.json schema 扩展（design_type、interfaces、registers、submodules）、多文件 RTL 支持、Verilog TB 支持、优先级排序 | — | `SKILL.md`, `hw_flow.py`, `spec.schema.json`, `agents/*.yaml` |
+| `improvement_<taskname>_<timestamp>.md` | Report 阶段由 Supervisor 生成的活跃 Skill 改进建议，状态默认为 `proposed` | Supervisor | `SKILL.md`, `workflow.yaml`, `supervisor-agent.yaml` |
+| `history/improvement_<taskname>_<created_timestamp>_done_<done_timestamp>.md` | 已完成改进建议归档；移动前需在文件内追加完成记录 | Skill 维护者 | 对应完成改动与验证结果 |
 
 ### 4.4 Skill 核心目录 (`skills/build-hw-verify/`)
 
@@ -330,7 +329,9 @@ hw_flow.py doctor              ──→  环境检查报告
     ▼
 hw_flow.py simulate            ──→  reports/summary.json
     │                                   │
-    ├── PASS ──────────────────────────→ Report Agent ──→ docs/design.md + docs/datasheet.md ──→ DELIVERED
+    ├── PASS ──────────────────────────→ Report Agent ──→ docs/design.md + docs/datasheet.md
+    │                                      │
+    │                                      └──→ Supervisor 复盘 ──→ knowledge + improvement ──→ DELIVERED
     │
     └── FAIL ──→ Debug Agent (分析日志) ──→ 修复方案 JSON
                      │

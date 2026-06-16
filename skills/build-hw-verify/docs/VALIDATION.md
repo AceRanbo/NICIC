@@ -39,7 +39,8 @@ Supervisor Agent
  ├── Testbench Agent → cocotb 测试
  ├── Simulation Agent → 仿真执行
  ├── Debug Agent → 失败分析修复
- └── Report Agent → 文档数据手册
+ └── Report Agent → 文档、数据手册
+ └── Supervisor → Report 阶段 knowledge、改进建议
 ```
 
 本设计实现：
@@ -70,6 +71,8 @@ while not sim_result.passed:
     sim_result = simulation_agent.run(rtl, testbench)
 
 report = report_agent.run(spec, rtl, testbench, sim_result)
+knowledge = supervisor.write_knowledge(agent_interactions, failure_history, sim_result)
+improvement = supervisor.write_improvement(skill_issues, verification_result)
 ```
 
 本设计的 SKILL.md 流程：
@@ -77,7 +80,7 @@ report = report_agent.run(spec, rtl, testbench, sim_result)
 - Phase 2: RTL Agent + Testbench Agent (或 init-project 脚本)
 - Phase 3: Simulation Agent (或直接 hw_flow.py simulate)
 - Phase 4: Debug Agent + retry loop (attempt ≤ max_retries)
-- Phase 5: Report Agent
+- Phase 5: Report Agent + Supervisor 复盘产物
 
 ✅ 流程完全对应，额外增加了用户审批 gate (SPEC_DRAFT → SPEC_APPROVED)。
 

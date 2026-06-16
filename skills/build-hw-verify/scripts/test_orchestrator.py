@@ -10,7 +10,7 @@ _SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPTS))
 
 from state import BuildState, WorkflowPhase
-from orchestrator import Orchestrator, parse_file_blocks
+from orchestrator import Orchestrator, parse_file_blocks, write_agent_file_blocks
 
 
 # ==========================================================================
@@ -99,11 +99,11 @@ def test_run_stops_at_spec_draft_for_approval():
 
 
 # ==========================================================================
-# Orchestrator run — simple op fast path
+# Orchestrator run — general agent-generated path
 # ==========================================================================
 
 
-def test_run_simple_op_goes_to_completion():
+def test_run_approved_spec_stops_for_rtl_and_testbench_agents():
     with TemporaryDirectory() as tmp:
         state_path = Path(tmp) / "state.json"
         project = Path(tmp) / "proj"
@@ -112,6 +112,7 @@ def test_run_simple_op_goes_to_completion():
         orch.state.spec = {
             "module_name": "top",
             "language": "systemverilog",
+            "design_type": "combinational",
             "description": "adder",
             "signed": False,
             "ports": [
@@ -129,15 +130,11 @@ def test_run_simple_op_goes_to_completion():
 
         result = orch.run()
 
-        # Should have gone all the way to DELIVERED
-        assert result["status"] == "terminal"
-        assert result["phase"] == "delivered"
-        assert orch.state.rtl_code is not None
-        assert orch.state.testbench_code is not None
-        assert "module top" in orch.state.rtl_code
-        # Check generated files exist
-        assert (project / "rtl" / "top.sv").is_file()
-        assert (project / "tests" / "test_top.py").is_file()
+        assert result["action"] == "spawn_agent"
+        assert "RTL Agent" in result["agent"]
+        assert "Testbench Agent" in result["agent"]
+        assert result["phase"] == "spec_approved"
+        assert (project / "spec.json").is_file()
 
 
 # ==========================================================================
@@ -280,6 +277,40 @@ endmodule
     assert "package demo_pkg" in files["rtl/pkg.sv"]
 
 
+def test_parse_file_blocks_supports_testbench_py():
+    output = """// FILE: rtl/top.sv
+module top;
+endmodule
+// FILE: tests/test_top.py
+def test_top_runner():
+    pass
+"""
+    files = parse_file_blocks(output)
+    assert sorted(files) == ["rtl/top.sv", "tests/test_top.py"]
+    assert "test_top_runner" in files["tests/test_top.py"]
+
+
+def test_advance_to_code_gen_loads_agent_generated_sources():
+    with TemporaryDirectory() as tmp:
+        state_path = Path(tmp) / "state.json"
+        project = Path(tmp) / "proj"
+        orch = Orchestrator(state_path)
+        orch.init("test", str(project))
+
+        output = """// FILE: rtl/top.sv
+module top;
+endmodule
+// FILE: tests/test_top.py
+def test_top_runner():
+    pass
+"""
+        write_agent_file_blocks(project, output, force=True)
+        orch.advance_to("code_gen")
+
+        assert "module top" in (orch.state.rtl_code or "")
+        assert "test_top_runner" in (orch.state.testbench_code or "")
+
+
 # ==========================================================================
 # status
 # ==========================================================================
@@ -298,26 +329,6 @@ def test_status_returns_summary():
         assert status["can_retry"] is True
         assert status["failures"] == 0
         assert "test requirement" in status["requirement"]
-
-
-# ==========================================================================
-# is_simple_op detection
-# ==========================================================================
-
-
-def test_is_simple_op():
-    with TemporaryDirectory() as tmp:
-        state_path = Path(tmp) / "state.json"
-        orch = Orchestrator(state_path)
-        orch.init("test", str(Path(tmp) / "proj"))
-
-        for op in ("add", "sub", "mul", "and", "or", "xor"):
-            orch.state.spec = {"operation": {"kind": op}}
-            assert orch._is_simple_op(), f"{op} should be simple"
-
-        for op in ("div", "sqrt", "fifo", ""):
-            orch.state.spec = {"operation": {"kind": op}}
-            assert not orch._is_simple_op(), f"{op} should NOT be simple"
 
 
 # ==========================================================================

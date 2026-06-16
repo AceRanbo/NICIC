@@ -149,7 +149,7 @@ def main() -> int:
     init_parser = subparsers.add_parser("init-project", help="generate a project from a JSON spec")
     init_parser.add_argument("--spec", required=True, type=Path, help="path to JSON spec")
     init_parser.add_argument("--out", required=True, type=Path, help="project output directory")
-    init_parser.add_argument("--type", choices=("simple_op", "sequential", "ip_block"), default=None,
+    init_parser.add_argument("--type", choices=("combinational", "sequential", "ip_block", "simple_op"), default=None,
                              help="override spec.design_type for scaffold selection")
     init_parser.add_argument("--force", action="store_true", help="overwrite generated files")
 
@@ -535,9 +535,9 @@ def validate_spec(spec: dict[str, Any]) -> None:
     if language != "systemverilog":
         raise SystemExit("language must be systemverilog")
 
-    design_type = spec.get("design_type", "simple_op")
-    if design_type not in ("simple_op", "sequential", "ip_block"):
-        raise SystemExit("design_type must be simple_op, sequential, or ip_block")
+    design_type = spec.get("design_type", "combinational")
+    if design_type not in ("combinational", "sequential", "ip_block", "simple_op"):
+        raise SystemExit("design_type must be combinational, sequential, ip_block, or legacy simple_op")
 
     ports = require_key(spec, "ports", list)
     names: set[str] = set()
@@ -567,7 +567,7 @@ def validate_spec(spec: dict[str, Any]) -> None:
     inputs = [port for port in ports if port.get("direction") == "input"]
     outputs = [port for port in ports if port.get("direction") == "output"]
     if len(inputs) != 2 or len(outputs) != 1:
-        raise SystemExit("simple_op generated projects require exactly two inputs and one output")
+        raise SystemExit("legacy simple_op generated projects require exactly two inputs and one output")
 
     operation = require_key(spec, "operation", dict)
     kind = require_key(operation, "kind", str)
@@ -590,7 +590,7 @@ def require_type(value: Any, expected_type: type, label: str) -> None:
 
 
 def render_project(spec: dict[str, Any]) -> dict[Path, str]:
-    if spec.get("design_type", "simple_op") != "simple_op":
+    if spec.get("design_type", "combinational") != "simple_op":
         return {}
     return {
         Path("rtl/top.sv"): render_rtl(spec),
