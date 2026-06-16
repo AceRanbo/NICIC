@@ -4,7 +4,7 @@
     {
       "passed": true,
       "category": "pass",
-      "detail": "simulation passed in 0.27s",
+      "detail": "simulation passed in 4.88s",
       "tests": 2,
       "failures": 0,
       "log": "/home/enovo/cocotb/projects/demo1_multiplier/reports/attempt_1.log",

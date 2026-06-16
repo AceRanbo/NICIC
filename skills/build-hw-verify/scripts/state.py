@@ -136,7 +136,7 @@ class BuildState:
     spec_approved: bool = False
 
     # ---- code phase ------------------------------------------------------
-    rtl_code: str | None = None  # rtl/top.v 内容
+    rtl_code: str | None = None  # rtl/*.sv 内容或摘要
     testbench_code: str | None = None  # tests/test_top.py 内容
 
     # ---- simulation phase ------------------------------------------------

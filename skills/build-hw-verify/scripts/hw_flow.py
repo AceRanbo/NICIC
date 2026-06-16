@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and verify small Verilog/cocotb projects.
+"""Generate and verify small SystemVerilog/cocotb projects.
 
 This helper keeps fragile build, simulation, and log parsing behavior
 deterministic so the surrounding Codex skill can focus on design intent.
@@ -52,7 +52,7 @@ def _get_jinja2_env() -> Any:
 def _render_template(name: str, context: dict[str, Any], fallback_fn: Any) -> str:
     """Render template *name* with *context*, falling back to *fallback_fn*.
 
-    *name*        — template filename (e.g. ``rtl_top.v.j2``)
+    *name*        — template filename (e.g. ``rtl_top.sv.j2``)
     *context*     — dict of variables for the template
     *fallback_fn* — callable(context) → str, used when jinja2 is unavailable
     """
@@ -109,7 +109,7 @@ OP_LABELS = {
 
 DEPENDENCY_HINTS = [
     "pip install cocotb",
-    "conda install -c conda-forge iverilog -y",
+    "conda install -c conda-forge verilator -y",
 ]
 
 
@@ -142,17 +142,22 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    subparsers.add_parser("doctor", help="check Python, cocotb, Icarus, and vvp")
+    doctor_parser = subparsers.add_parser("doctor", help="check Python, cocotb, and simulator")
+    doctor_parser.add_argument("--method", choices=("cocotb", "verilog_tb", "hybrid"), default="cocotb")
+    doctor_parser.add_argument("--simulator", default="verilator", help="simulator executable to check")
 
     init_parser = subparsers.add_parser("init-project", help="generate a project from a JSON spec")
     init_parser.add_argument("--spec", required=True, type=Path, help="path to JSON spec")
     init_parser.add_argument("--out", required=True, type=Path, help="project output directory")
+    init_parser.add_argument("--type", choices=("combinational", "sequential", "ip_block", "simple_op"), default=None,
+                             help="override spec.design_type for scaffold selection")
     init_parser.add_argument("--force", action="store_true", help="overwrite generated files")
 
-    sim_parser = subparsers.add_parser("simulate", help="run cocotb/Icarus simulation")
+    sim_parser = subparsers.add_parser("simulate", help="run cocotb/SystemVerilog simulation")
     sim_parser.add_argument("--project", required=True, type=Path, help="project directory")
     sim_parser.add_argument("--timeout", type=int, default=60, help="timeout per attempt in seconds")
     sim_parser.add_argument("--max-retries", type=int, default=3, help="maximum simulation attempts")
+    sim_parser.add_argument("--simulator", default="verilator", help="cocotb runner simulator name")
     sim_parser.add_argument("--state", type=Path, default=None,
                             help="load BuildState JSON before simulating (updates attempt count)")
     sim_parser.add_argument("--save-state", type=Path, default=None,
@@ -175,11 +180,11 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.command == "doctor":
-        return command_doctor()
+        return command_doctor(args.method, args.simulator)
     if args.command == "init-project":
-        return command_init_project(args.spec, args.out, args.force)
+        return command_init_project(args.spec, args.out, args.force, args.type)
     if args.command == "simulate":
-        return command_simulate(args.project, args.timeout, args.max_retries, args.state, args.save_state)
+        return command_simulate(args.project, args.timeout, args.max_retries, args.state, args.save_state, args.simulator)
     if args.command == "analyze-log":
         return command_analyze_log(args.log)
     if args.command == "state":
@@ -189,25 +194,27 @@ def main() -> int:
     return 2
 
 
-def command_doctor() -> int:
-    checks = check_environment()
+def command_doctor(method: str = "cocotb", simulator: str = "verilator") -> int:
+    checks = check_environment(method=method, simulator=simulator)
     print(format_doctor_report(checks))
     return 0 if all(check.ok for check in checks) else 1
 
 
-def command_init_project(spec_path: Path, out_dir: Path, force: bool) -> int:
+def command_init_project(spec_path: Path, out_dir: Path, force: bool, design_type_override: str | None = None) -> int:
     spec = load_spec(spec_path)
+    if design_type_override:
+        spec["design_type"] = design_type_override
     validate_spec(spec)
     generated = render_project(spec)
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    for dirname in ("rtl", "tests", "tb", "docs", "reports"):
+        (out_dir / dirname).mkdir(parents=True, exist_ok=True)
     for rel_path, content in generated.items():
         write_text(out_dir / rel_path, content, force=force)
 
     normalized_spec = json.dumps(spec, indent=2, sort_keys=True) + "\n"
     write_text(out_dir / "spec.json", normalized_spec, force=force)
-    (out_dir / "reports").mkdir(parents=True, exist_ok=True)
-
     print(f"Generated project: {out_dir}")
     for rel_path in sorted(generated):
         print(f"  {rel_path}")
@@ -222,6 +229,7 @@ def command_simulate(
     max_retries: int,
     state_path: Path | None = None,
     save_state_path: Path | None = None,
+    simulator: str = "verilator",
 ) -> int:
     if max_retries < 1:
         raise SystemExit("--max-retries must be at least 1")
@@ -245,7 +253,7 @@ def command_simulate(
     results_xml = reports_dir / "results.xml"
     summary_path = reports_dir / "summary.json"
 
-    checks = check_environment()
+    checks = check_environment(simulator=simulator)
     if not all(check.ok for check in checks):
         log_path = reports_dir / "attempt_1.log"
         write_text(log_path, format_doctor_report(checks), force=True)
@@ -278,7 +286,7 @@ def command_simulate(
 
         log_path = reports_dir / f"attempt_{attempt}.log"
         started = time.monotonic()
-        completed = run_test_file(runner, project_dir, log_path, timeout)
+        completed = run_test_file(runner, project_dir, log_path, timeout, simulator)
         elapsed = time.monotonic() - started
 
         tests, failures = parse_results_xml(results_xml)
@@ -430,11 +438,11 @@ class CompletedRun:
     timed_out: bool
 
 
-def run_test_file(runner: Path, project_dir: Path, log_path: Path, timeout: int) -> CompletedRun:
+def run_test_file(runner: Path, project_dir: Path, log_path: Path, timeout: int, simulator: str) -> CompletedRun:
     env = os.environ.copy()
     test_dir = str(runner.parent)
     env["PYTHONPATH"] = test_dir + os.pathsep + env.get("PYTHONPATH", "")
-    env.setdefault("SIM", "icarus")
+    env.setdefault("SIM", simulator)
 
     cmd = [sys.executable, str(runner)]
     with log_path.open("w", encoding="utf-8") as log:
@@ -462,7 +470,7 @@ def run_test_file(runner: Path, project_dir: Path, log_path: Path, timeout: int)
             return CompletedRun(returncode=124, timed_out=True)
 
 
-def check_environment() -> list[EnvCheck]:
+def check_environment(method: str = "cocotb", simulator: str = "verilator") -> list[EnvCheck]:
     checks: list[EnvCheck] = [
         EnvCheck("python", True, f"{sys.executable} ({platform.python_version()})")
     ]
@@ -481,9 +489,9 @@ def check_environment() -> list[EnvCheck]:
         runner_detail = detail
     checks.append(EnvCheck("cocotb runner", runner_ok, runner_detail))
 
-    for command in ("iverilog", "vvp"):
-        path = shutil.which(command)
-        checks.append(EnvCheck(command, path is not None, path or "not found in PATH"))
+    if method in ("cocotb", "hybrid"):
+        path = shutil.which(simulator)
+        checks.append(EnvCheck(simulator, path is not None, path or "not found in PATH"))
 
     return checks
 
@@ -523,16 +531,15 @@ def validate_spec(spec: dict[str, Any]) -> None:
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", module_name):
         raise SystemExit(f"invalid module_name: {module_name!r}")
 
-    language = spec.get("language", "verilog")
-    if language not in ("verilog", "systemverilog"):
-        raise SystemExit("language must be verilog or systemverilog")
+    language = spec.get("language", "systemverilog")
+    if language != "systemverilog":
+        raise SystemExit("language must be systemverilog")
+
+    design_type = spec.get("design_type", "combinational")
+    if design_type not in ("combinational", "sequential", "ip_block", "simple_op"):
+        raise SystemExit("design_type must be combinational, sequential, ip_block, or legacy simple_op")
 
     ports = require_key(spec, "ports", list)
-    inputs = [port for port in ports if port.get("direction") == "input"]
-    outputs = [port for port in ports if port.get("direction") == "output"]
-    if len(inputs) != 2 or len(outputs) != 1:
-        raise SystemExit("generated projects require exactly two inputs and one output")
-
     names: set[str] = set()
     for port in ports:
         require_type(port, dict, "port")
@@ -548,6 +555,19 @@ def validate_spec(spec: dict[str, Any]) -> None:
         if name in names:
             raise SystemExit(f"duplicate port name: {name}")
         names.add(name)
+
+    if design_type != "simple_op":
+        for submodule in spec.get("submodules", []):
+            require_type(submodule, dict, "submodule")
+            file_name = require_key(submodule, "file", str)
+            if not re.fullmatch(r"rtl/[A-Za-z0-9_./-]+\.sv", file_name):
+                raise SystemExit(f"invalid submodule file path: {file_name}")
+        return
+
+    inputs = [port for port in ports if port.get("direction") == "input"]
+    outputs = [port for port in ports if port.get("direction") == "output"]
+    if len(inputs) != 2 or len(outputs) != 1:
+        raise SystemExit("legacy simple_op generated projects require exactly two inputs and one output")
 
     operation = require_key(spec, "operation", dict)
     kind = require_key(operation, "kind", str)
@@ -570,8 +590,10 @@ def require_type(value: Any, expected_type: type, label: str) -> None:
 
 
 def render_project(spec: dict[str, Any]) -> dict[Path, str]:
+    if spec.get("design_type", "combinational") != "simple_op":
+        return {}
     return {
-        Path("rtl/top.v"): render_rtl(spec),
+        Path("rtl/top.sv"): render_rtl(spec),
         Path("tests/test_top.py"): render_cocotb_test(spec),
         Path("docs/design.md"): render_design_doc(spec),
         Path("docs/datasheet.md"): render_datasheet(spec),
@@ -592,7 +614,7 @@ def render_rtl(spec: dict[str, Any]) -> str:
         suffix = "," if index < len(ports) - 1 else ""
         width = width_range(port["width"])
         port_lines.append(
-            f"    {port['direction']} wire{signed_kw}{width}{port['name']}{suffix}"
+            f"    {port['direction']} logic{signed_kw}{width}{port['name']}{suffix}"
         )
 
     assign_expr = f"{output['name']} = {inputs[0]['name']} {op} {inputs[1]['name']}"
@@ -607,7 +629,7 @@ def render_rtl(spec: dict[str, Any]) -> str:
             f"endmodule\n"
         )
 
-    return _render_template("rtl_top.v.j2", {
+    return _render_template("rtl_top.sv.j2", {
         "module_name": module_name,
         "ports": port_lines,
         "assign_expr": assign_expr,
@@ -720,10 +742,11 @@ def test_top_runner():
     reports.mkdir(parents=True, exist_ok=True)
     os.environ["PYTHONPATH"] = str(Path(__file__).resolve().parent) + os.pathsep + os.environ.get("PYTHONPATH", "")
 
-    runner = get_runner(os.getenv("SIM", "icarus"))
+    runner = get_runner(os.getenv("SIM", "verilator"))
     build_dir = project / "sim_build"
+    rtl_sources = sorted((project / "rtl").glob("*.sv"))
     runner.build(
-        sources=[project / "rtl" / "top.v"],
+        sources=rtl_sources,
         hdl_toplevel=MODULE,
         build_dir=build_dir,
         always=True,
@@ -754,6 +777,8 @@ if __name__ == "__main__":
         "directed_cases": json.dumps(directed, indent=4),
         "random_seed": random_seed,
         "random_count": random_count,
+        "rtl_source_glob": '"*.sv"',
+        "simulator": repr("verilator"),
     }, _fallback)
 
 
@@ -802,7 +827,7 @@ def render_design_doc(spec: dict[str, Any]) -> str:
 ## Behavior
 
 - Module name: `{module_name}`
-- Language: `{spec.get('language', 'verilog')}`
+- Language: `{spec.get('language', 'systemverilog')}`
 - Signed arithmetic: `{bool(spec.get('signed', False))}`
 - Operation: `{operation.get('expression', operation['kind'])}`
 - Latency: `{operation.get('latency', 'combinational')}`
@@ -814,11 +839,11 @@ The output is the low-width representation defined by the output port. For the g
 - Directed tests: `{len(directed_cases)}`
 - Random tests: `{int(strategy.get('random_count', 64))}` with seed `{int(strategy.get('random_seed', 1))}`
 - Expected model: Python reference expression in `tests/test_top.py`
-- Simulator target: Icarus Verilog through the cocotb Python runner
+- Simulator target: Verilator through the cocotb Python runner
 
 ## Acceptance Criteria
 
-- `hw_flow.py doctor` reports Python, cocotb, cocotb runner, `iverilog`, and `vvp` available.
+- `hw_flow.py doctor` reports Python, cocotb, cocotb runner, and `verilator` available.
 - `hw_flow.py simulate` exits with code 0.
 - `reports/results.xml` exists with total tests greater than 0 and zero failures.
 """
@@ -828,7 +853,7 @@ The output is the low-width representation defined by the output port. For the g
         "description": spec.get("description", f"{module_name} implements {op_label}."),
         "port_table": port_table,
         "module_name": module_name,
-        "language": spec.get("language", "verilog"),
+        "language": spec.get("language", "systemverilog"),
         "signed": str(bool(spec.get("signed", False))),
         "op_expression": operation.get("expression", operation["kind"]),
         "latency": operation.get("latency", "combinational"),
@@ -858,7 +883,7 @@ def render_datasheet(spec: dict[str, Any]) -> str:
 - Module: `{module_name}`
 - Version: `{metadata.get('version', '0.1.0')}`
 - Owner: `{metadata.get('owner', 'build-hw-verify')}`
-- HDL: `{spec.get('language', 'verilog')}`
+- HDL: `{spec.get('language', 'systemverilog')}`
 
 ## Features
 
@@ -896,7 +921,7 @@ python3 skills/build-hw-verify/scripts/hw_flow.py simulate --project <project-di
         "module_name": module_name,
         "version": metadata.get("version", "0.1.0"),
         "owner": metadata.get("owner", "build-hw-verify"),
-        "hdl": spec.get("language", "verilog"),
+        "hdl": spec.get("language", "systemverilog"),
         "op_expression": operation.get("expression", operation["kind"]),
         "signed": str(bool(spec.get("signed", False))),
         "port_table": port_table,
@@ -944,13 +969,13 @@ def parse_results_xml(results_xml: Path) -> tuple[int | None, int | None]:
 
 def analyze_text(text: str) -> LogAnalysis:
     checks = [
-        ("dependency", r"(ModuleNotFoundError: No module named 'cocotb'|No module named cocotb|not found in PATH|command not found|No such file or directory: '?(iverilog|vvp)|Unable to find (command|simulator|executable).*(iverilog|vvp|icarus))"),
+        ("dependency", r"(ModuleNotFoundError: No module named 'cocotb'|No module named cocotb|not found in PATH|command not found|No such file or directory: '?(verilator)|Unable to find (command|simulator|executable).*(verilator))"),
         ("syntax", r"(syntax error|malformed statement|invalid module item|Incomprehensible case expression)"),
         ("missing-signal", r"(Unable to find.*handle|has no attribute|AttributeError:.*dut|No such object)"),
         ("timeout", r"(TIMEOUT:|TimeoutExpired|SimTimeoutError|timed out)"),
         ("no-results", r"(Results file .* not found|results\.xml was not written|Simulation terminated abnormally|COCOTB_RESULTS_FILE.*not found)"),
         ("assertion", r"(AssertionError[^\n]*|ERROR: Failed \d+ of \d+ tests|\*\*.*\bFAIL\b.*\*\*)"),
-        ("compile", r"(Process '.?iverilog.?'.*error|iverilog.*error|Elaboration failed|Unable to elaborate|error:.*module)"),
+        ("compile", r"(Process '.?verilator.?'.*error|verilator.*error|Elaboration failed|Unable to elaborate|error:.*module)"),
     ]
     for category, pattern in checks:
         match = re.search(pattern, text, re.IGNORECASE | re.DOTALL)

@@ -5,7 +5,7 @@
 - Module: `top`
 - Version: `0.1.0`
 - Owner: `build-hw-verify`
-- HDL: `verilog`
+- HDL: `systemverilog`
 
 ## Features
 

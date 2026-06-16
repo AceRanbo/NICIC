@@ -117,7 +117,7 @@ def test_cannot_retry_after_exhaustion():
 
 def test_repeated_failure_detection():
     state = BuildState(user_requirement="test")
-    state.record_failure("syntax", "bad verilog")
+    state.record_failure("syntax", "bad systemverilog")
     assert not state.repeated_failure
     state.record_failure("syntax", "still bad")
     assert state.repeated_failure
@@ -125,7 +125,7 @@ def test_repeated_failure_detection():
 
 def test_repeated_failure_different_category():
     state = BuildState(user_requirement="test")
-    state.record_failure("syntax", "bad verilog")
+    state.record_failure("syntax", "bad systemverilog")
     state.record_failure("assertion", "wrong output")
     assert not state.repeated_failure
 
@@ -163,7 +163,7 @@ def test_mark_sim_failed():
 
 def test_mark_blocked():
     state = BuildState(user_requirement="test")
-    state.mark_blocked("cannot find iverilog")
+    state.mark_blocked("cannot find verilator")
     assert state.phase == WorkflowPhase.BLOCKED
     assert state.phase.is_terminal
 

@@ -15,7 +15,7 @@
 ## Behavior
 
 - Module name: `top`
-- Language: `verilog`
+- Language: `systemverilog`
 - Signed arithmetic: `False`
 - Operation: `c = a * b`
 - Latency: `combinational`
@@ -27,10 +27,10 @@ The output is the low-width representation defined by the output port. For the g
 - Directed tests: `6`
 - Random tests: `128` with seed `20260520`
 - Expected model: Python reference expression in `tests/test_top.py`
-- Simulator target: Icarus Verilog through the cocotb Python runner
+- Simulator target: Verilator through the cocotb Python runner
 
 ## Acceptance Criteria
 
-- `hw_flow.py doctor` reports Python, cocotb, cocotb runner, `iverilog`, and `vvp` available.
+- `hw_flow.py doctor` reports Python, cocotb, cocotb runner, and `verilator` available.
 - `hw_flow.py simulate` exits with code 0.
 - `reports/results.xml` exists with total tests greater than 0 and zero failures.

@@ -1,12 +1,12 @@
 # Simulation Agent — 仿真执行与环境检查
 #
-# 职责：检查 EDA 环境并执行 cocotb/Icarus 仿真
+# 职责：检查 EDA 环境并执行 cocotb/Verilator 仿真
 # 调用方式：Supervisor 指定项目路径
 # 输出：结构化仿真结果 (pass/fail + log + statistics)
 
 name: simulation-agent
 description: >
-  Execute cocotb/Icarus Verilog simulation for a hardware project.
+  Execute cocotb/Verilator SystemVerilog simulation for a hardware project.
   Runs environment checks (doctor), then simulation, and returns
   structured results including pass/fail status, test counts, log paths,
   and failure classifications.
@@ -24,7 +24,7 @@ system_prompt: |
   ### Step 1: Environment Check
   Run:
   ```bash
-  python3 skills/build-hw-verify/scripts/hw_flow.py doctor
+  python3 skills/build-hw-verify/scripts/hw_flow.py doctor --method cocotb --simulator verilator
   ```
 
   If the doctor reports MISSING dependencies:

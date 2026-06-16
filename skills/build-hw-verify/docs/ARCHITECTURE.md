@@ -40,7 +40,7 @@ User (自然语言需求)
 │       │            │               │             │
 │  ┌────┴────────────┴───────────────┴────────┐   │
 │  │          Simulation Agent                │   │
-│  │    (调用 hw_flow.py + iverilog/vvp)       │   │
+│  │    (调用 hw_flow.py + Verilator)          │   │
 │  └────────────────┬─────────────────────────┘   │
 │                   │                              │
 │  ┌────────────────┴─────────────────────────┐   │
@@ -99,21 +99,21 @@ Supervisor                    Specialist Agent
 职责:
   - 提取模块名称、功能描述
   - 推断端口 (名称/方向/位宽)
-  - 推断操作类型 (add/sub/mul/and/or/xor)
+  - 提取行为类型、接口语义、时序/协议约束
   - 判断有符号/无符号
   - 判断组合逻辑/时序逻辑
   - 推断延迟 (combinational / N cycles)
   - 设计测试策略 (定向 + 随机)
 边界:
   - 不确定时标注 TODO，不猜测
-  - 不支持的操作类型明确拒绝
+  - 不确定或未说明的行为明确标注 TODO
 ```
 
-### 4.2 RTL Agent — Verilog 代码生成
+### 4.2 RTL Agent — SystemVerilog 代码生成
 
 ```
 输入: 已批准的 spec.json
-输出: 可综合 Verilog/SystemVerilog
+输出: 可综合单/多文件 SystemVerilog
 职责:
   - 按 spec 生成模块声明和端口
   - 实现操作逻辑
@@ -121,7 +121,8 @@ Supervisor                    Specialist Agent
   - 生成 timescale 和注释
 边界:
   - 只生成可综合代码
-  - 默认 Verilog，用户显式要求才用 SystemVerilog
+  - 仅输出 SystemVerilog `.sv` 文件
+  - 对多文件设计使用 `// FILE: rtl/<name>.sv` 协议
   - 不添加未在 spec 中定义的端口
 ```
 
@@ -168,7 +169,7 @@ Supervisor                    Specialist Agent
   - 调用 hw_flow.py analyze-log 做初步分类
   - 按 Failure Loop 分类处理:
     dependency → 不上报修复，要求安装依赖
-    syntax/compile → 修复 Verilog 语法
+    syntax/compile → 修复 SystemVerilog 语法
     missing-signal → 对齐端口名
     assertion → 对比期望行为，修补 RTL 或测试
     timeout → 检查时钟/复位/死锁
@@ -191,6 +192,21 @@ Supervisor                    Specialist Agent
 边界:
   - 不修改 RTL 或测试代码
   - 基于已确认的 spec 和实际仿真结果生成
+  - 不生成流程 knowledge 或 skill 改进建议；这些是 Supervisor 的 Report 阶段产物
+```
+
+### 4.7 Supervisor Report 复盘产物
+
+```
+输入: agent 交互摘要 + 失败历史 + Debug 修复记录 + 最终仿真结果 + skill 问题观察
+输出: knowledge + skill 改进建议
+职责:
+  - 生成 skills/build-hw-verify/knowledge_base/knowledge_<taskname>_<timestamp>.md
+  - 生成 skills/build-hw-verify/Improvements/improvement_<taskname>_<timestamp>.md
+  - 管理 Improvements/history 归档规则
+边界:
+  - 不让 Report Agent 生成复盘产物
+  - knowledge 和 improvement 必须来自 Supervisor 对整个流程的复盘
 ```
 
 ## 5. Workflow 图
@@ -260,7 +276,7 @@ class BuildState:
     spec: dict | None           # spec.json 内容
     spec_approved: bool
     # 代码阶段
-    rtl_code: str | None        # rtl/top.v 内容
+    rtl_code: str | None        # rtl/*.sv 内容或摘要
     testbench_code: str | None  # tests/test_top.py 内容
     # 仿真阶段
     sim_result: SimResult | None

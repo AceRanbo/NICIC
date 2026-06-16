@@ -264,6 +264,42 @@ git clone -b branch-name git@192.168.0.188:group/project.git
 - **Merge request approvals** — 设置 MR 审批规则
 - **CI/CD Settings** — 配置环境变量、Runner 等
 
+### 3.4 保护分支（Protected Branches）
+
+**防止有人直接 push 到 `main`。** 设置路径：
+
+```
+GitLab 网页 → Settings → Repository → Protected branches
+```
+
+推荐配置：
+
+| 选项 | 建议值 | 效果 |
+|------|--------|------|
+| Allowed to push | **No one** | 禁止 `git push` 直接推到 main |
+| Allowed to merge | **Maintainers** | 只有 Maintainer 能点合并按钮 |
+| Code owner approval | **勾选** | 必须指定的人审批后才能合并 |
+
+> 所有人只能通过 **创建 MR → 审查 → 合并** 来修改 main，无法绕过。
+> 这就是 `git push --force` 被 GitLab 拒绝的原因——main 分支受保护，服务端直接拦截。
+
+### 3.5 推送时本地和远端分支名需要相同吗？
+
+**不需要，但强烈建议保持一致。**
+
+```bash
+# 本地名和远端名不同（合法但不推荐）
+git push origin local-branch:remote-branch
+
+# -u 的完整写法
+git push -u origin feature/login:feature/login
+
+# 简写（本地和远端同名）
+git push -u origin feature/login
+```
+
+> 团队协作时分支名不一致会带来沟通成本，保持同名是最简单有效的约定。
+
 ---
 
 ## 4. Issue 使用指南
@@ -720,8 +756,10 @@ git filter-branch --force --index-filter \
 | `git pull` | — | 从远程拉取并合并（= fetch + merge） |
 | | `--rebase` | 拉取后用变基代替合并，产生更干净的历史 |
 | `git push` | — | 推送本地提交到远程 |
-| | `-u <远程> <分支>` | **u**pstream，推送并设置上游跟踪关系（之后只需 `git push`） |
+| | `-u <远程> <分支>` | **u**pstream，推送并设置上游跟踪（之后只需 `git push`） |
+| | `<本地>:<远端>` | 指定不同的本地和远端分支名，如 `git push origin local:remote` |
 | | `--force-with-lease` | 安全强制推送：远程分支和自己上次看到的一致才推（防止覆盖他人提交） |
+| | `--force` | 强制覆盖远程（危险，受保护分支会拒绝） |
 
 ### F. 撤销相关
 

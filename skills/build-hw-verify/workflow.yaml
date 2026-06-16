@@ -34,10 +34,7 @@ states:
       - "write spec.json to project directory"
     transitions:
       - to: CODE_GEN
-        trigger: "simple generated operation (add/sub/mul/and/or/xor)"
-        action: "run hw_flow.py init-project"
-      - to: CODE_GEN
-        trigger: "complex or custom design"
+        trigger: "approved spec is ready"
         action: "spawn RTL Agent → spawn Testbench Agent → write files"
 
   CODE_GEN:
@@ -62,12 +59,12 @@ states:
         trigger: "sim_result.category == 'dependency'"
 
   SIM_PASSED:
-    description: "仿真通过，生成文档"
+    description: "仿真通过，生成文档、knowledge 和 skill 改进建议"
     on_enter: []
     transitions:
       - to: REPORT_DONE
         trigger: "always"
-        action: "spawn Report Agent"
+        action: "spawn Report Agent for docs; run Supervisor retrospective artifacts"
 
   SIM_FAILED:
     description: "仿真失败，进入诊断"
@@ -87,10 +84,12 @@ states:
         trigger: "category == 'dependency'"
 
   REPORT_DONE:
-    description: "设计文档和数据手册已生成"
+    description: "设计文档、数据手册、流程 knowledge 和 skill 改进建议已生成"
     on_enter:
       - "write docs/design.md"
       - "write docs/datasheet.md"
+      - "write skills/build-hw-verify/knowledge_base/knowledge_<taskname>_<timestamp>.md"
+      - "write skills/build-hw-verify/Improvements/improvement_<taskname>_<timestamp>.md"
     transitions:
       - to: DELIVERED
         trigger: "always"
@@ -106,7 +105,7 @@ states:
   DELIVERED:
     description: "最终交付"
     on_enter:
-      - "present design doc, RTL, testbench, datasheet, simulation summary"
+      - "present design doc, RTL, testbench, datasheet, knowledge, improvement proposal, simulation summary"
       - "state clearly: PASS / FAIL / BLOCKED"
     transitions: []
     terminal: true

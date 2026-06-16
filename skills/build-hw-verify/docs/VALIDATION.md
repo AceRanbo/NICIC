@@ -35,11 +35,12 @@ ChatGPT 讨论中建议的架构：
 Supervisor Agent
  ├── Spec Agent → 需求规格化
  ├── Interface Agent → 端口/位宽/时序
- ├── RTL Agent → Verilog 生成
+ ├── RTL Agent → SystemVerilog 生成
  ├── Testbench Agent → cocotb 测试
  ├── Simulation Agent → 仿真执行
  ├── Debug Agent → 失败分析修复
- └── Report Agent → 文档数据手册
+ └── Report Agent → 文档、数据手册
+ └── Supervisor → Report 阶段 knowledge、改进建议
 ```
 
 本设计实现：
@@ -70,6 +71,8 @@ while not sim_result.passed:
     sim_result = simulation_agent.run(rtl, testbench)
 
 report = report_agent.run(spec, rtl, testbench, sim_result)
+knowledge = supervisor.write_knowledge(agent_interactions, failure_history, sim_result)
+improvement = supervisor.write_improvement(skill_issues, verification_result)
 ```
 
 本设计的 SKILL.md 流程：
@@ -77,7 +80,7 @@ report = report_agent.run(spec, rtl, testbench, sim_result)
 - Phase 2: RTL Agent + Testbench Agent (或 init-project 脚本)
 - Phase 3: Simulation Agent (或直接 hw_flow.py simulate)
 - Phase 4: Debug Agent + retry loop (attempt ≤ max_retries)
-- Phase 5: Report Agent
+- Phase 5: Report Agent + Supervisor 复盘产物
 
 ✅ 流程完全对应，额外增加了用户审批 gate (SPEC_DRAFT → SPEC_APPROVED)。
 
@@ -85,7 +88,7 @@ report = report_agent.run(spec, rtl, testbench, sim_result)
 
 | 原则 | 来源 | 实现 |
 |------|------|------|
-| Simulation Agent 要能调用真实工具 (iverilog/vvp) | ChatGPT §5 | simulation-agent.yaml 通过 Bash tool 调用 hw_flow.py |
+| Simulation Agent 要能调用真实工具 (verilator) | ChatGPT §5 | simulation-agent.yaml 通过 Bash tool 调用 hw_flow.py |
 | 子 agent 不应只是 LLM | ChatGPT §5 | hw_flow.py 提供确定性执行层，agent 通过 tool 调用 |
 | 最核心：用 orchestrator 把 agent 包装成 tool/node | ChatGPT §6 | 整个架构就是 Supervisor orchestrator + agents-as-tools |
 | 工程落地是 有中心调度 + 局部自治 | ChatGPT §6 | Supervisor 有中心调度，每个 agent 在其职责范围内自治 |
