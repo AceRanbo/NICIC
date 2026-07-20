@@ -1,0 +1,177 @@
+# Gates Definition — build-hw-verify
+#
+# Each transition is guarded by one or more gates.
+# Format: "FROM_PHASE -> TO_PHASE": [list of gate checks]
+#
+# Gate types:
+#   ordering    — previous phase must have end_timestamp
+#   evidence    — required files must exist
+#   schema      — JSON file must pass schema validation
+#   delegation  — agent delegation receipt must exist
+#   human       — user confirmation required
+#   review      — review-agent approval required
+#   env_check   — required tools must be in PATH
+#
+# The gate_engine.py checks ALL gates for a transition.
+# If ANY gate fails, the transition is BLOCKED.
+
+transitions:
+
+  # ---- INIT -> SPEC_TEMPLATE ----
+  "INIT -> SPEC_TEMPLATE":
+    - type: ordering
+      description: "INIT phase must be completed"
+    - type: evidence
+      description: "spec_template.md must exist in project"
+      params:
+        required_files: ["spec_template.md"]
+
+  # ---- SPEC_TEMPLATE -> SPEC_REVIEW ----
+  "SPEC_TEMPLATE -> SPEC_REVIEW":
+    - type: ordering
+      description: "SPEC_TEMPLATE phase must be completed"
+    - type: human
+      description: "User must confirm they have filled the template"
+      params:
+        key: "user_confirmed"
+        phase: "SPEC_TEMPLATE"
+
+  # ---- SPEC_REVIEW -> SPEC_JSON_GEN ----
+  "SPEC_REVIEW -> SPEC_JSON_GEN":
+    - type: ordering
+      description: "SPEC_REVIEW phase must be completed"
+    - type: human
+      description: "User must confirm agent understanding is correct"
+      params:
+        key: "user_confirmed"
+        phase: "SPEC_REVIEW"
+
+  # ---- SPEC_JSON_GEN -> SPEC_CONFIRMED ----
+  "SPEC_JSON_GEN -> SPEC_CONFIRMED":
+    - type: ordering
+      description: "SPEC_JSON_GEN phase must be completed"
+    - type: evidence
+      description: "spec.json must exist"
+      params:
+        required_files: ["spec.json"]
+    - type: schema
+      description: "spec.json must pass schema validation"
+      params:
+        file: "spec.json"
+        schema: "schemas/spec.schema.json"
+    - type: delegation
+      description: "Spec agent must have a completion receipt"
+      params:
+        agent: "spec-agent"
+        phase: "SPEC_JSON_GEN"
+    - type: review
+      description: "review-agent must validate spec quality"
+      params:
+        review_phase: "SPEC_JSON_GEN"
+    - type: human
+      description: "User must confirm spec.json is correct"
+      params:
+        key: "user_confirmed"
+        phase: "SPEC_JSON_GEN"
+
+  # ---- SPEC_CONFIRMED -> ENV_CHECK ----
+  "SPEC_CONFIRMED -> ENV_CHECK":
+    - type: ordering
+      description: "SPEC_CONFIRMED must be completed"
+
+  # ---- ENV_CHECK -> CODE_GEN_RTL ----
+  "ENV_CHECK -> CODE_GEN_RTL":
+    - type: ordering
+      description: "ENV_CHECK must be completed"
+    - type: env_check
+      description: "verilator and python3 must be available"
+      params:
+        tools: ["verilator", "python3"]
+
+  # ---- CODE_GEN_RTL -> CODE_GEN_TB ----
+  "CODE_GEN_RTL -> CODE_GEN_TB":
+    - type: ordering
+      description: "CODE_GEN_RTL must be completed"
+    - type: delegation
+      description: "RTL agent must have a completion receipt"
+      params:
+        agent: "rtl-agent"
+        phase: "CODE_GEN_RTL"
+    - type: evidence
+      description: "At least one .sv file must exist in rtl/"
+      params:
+        required_files: ["rtl/"]  # directory existence check
+
+  # ---- CODE_GEN_TB -> SIM_RUNNING ----
+  "CODE_GEN_TB -> SIM_RUNNING":
+    - type: ordering
+      description: "CODE_GEN_TB must be completed"
+    - type: delegation
+      description: "Testbench agent must have a completion receipt"
+      params:
+        agent: "testbench-agent"
+        phase: "CODE_GEN_TB"
+    - type: evidence
+      description: "tests/test_top.py must exist"
+      params:
+        required_files: ["tests/test_top.py"]
+    - type: review
+      description: "review-agent must validate code completeness before simulation"
+      params:
+        review_phase: "CODE_GEN_TB"
+
+  # ---- SIM_PASSED -> REPORT ----
+  "SIM_PASSED -> REPORT":
+    - type: ordering
+      description: "SIM_PASSED must be completed"
+    - type: evidence
+      description: "Simulation summary must exist"
+      params:
+        required_files: ["reports/summary.json"]
+
+  # ---- SIM_FAILED -> DEBUG ----
+  "SIM_FAILED -> DEBUG":
+    - type: ordering
+      description: "SIM_FAILED must be completed"
+
+  # ---- DEBUG -> CODE_GEN_RTL (retry) ----
+  "DEBUG -> CODE_GEN_RTL":
+    - type: delegation
+      description: "Debug agent must have diagnosed the issue"
+      params:
+        agent: "debug-agent"
+        phase: "DEBUG"
+
+  # ---- DEBUG -> CODE_GEN_TB (retry) ----
+  "DEBUG -> CODE_GEN_TB":
+    - type: delegation
+      description: "Debug agent must have diagnosed the issue"
+      params:
+        agent: "debug-agent"
+        phase: "DEBUG"
+
+  # ---- DEBUG -> SIM_RUNNING (retry) ----
+  "DEBUG -> SIM_RUNNING":
+    - type: delegation
+      description: "Debug agent must have diagnosed and fix applied"
+      params:
+        agent: "debug-agent"
+        phase: "DEBUG"
+
+  # ---- REPORT -> DELIVERED ----
+  "REPORT -> DELIVERED":
+    - type: ordering
+      description: "REPORT must be completed"
+    - type: delegation
+      description: "Report agent must have generated docs"
+      params:
+        agent: "report-agent"
+        phase: "REPORT"
+    - type: evidence
+      description: "Design doc and datasheet must exist"
+      params:
+        required_files: ["docs/design.md", "docs/datasheet.md"]
+    - type: review
+      description: "review-agent must validate deliverables before final delivery"
+      params:
+        review_phase: "REPORT"

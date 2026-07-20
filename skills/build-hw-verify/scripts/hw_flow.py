@@ -392,7 +392,7 @@ def command_state_init(requirement: str, max_retries: int, out: Path) -> int:
     state = BuildState(
         user_requirement=requirement,
         max_retries=max_retries,
-        phase=WorkflowPhase.RECEIVED,
+        phase=WorkflowPhase.INIT,
     )
     state.save(out)
     print(f"BuildState written to {out}")

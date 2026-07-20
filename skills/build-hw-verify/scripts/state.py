@@ -67,16 +67,27 @@ def _serialize_sim_result(sim_result: Any) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 class WorkflowPhase(str, Enum):
-    """Ordered phases of the build-hw-verify state machine."""
+    """Ordered phases of the build-hw-verify state machine.
 
-    RECEIVED = "received"
-    SPEC_DRAFT = "spec_draft"
-    SPEC_APPROVED = "spec_approved"
-    CODE_GEN = "code_gen"
+    10-phase gate-enforced workflow:
+    INIT → SPEC_TEMPLATE → SPEC_REVIEW → SPEC_JSON_GEN → SPEC_CONFIRMED →
+    ENV_CHECK → CODE_GEN_RTL → CODE_GEN_TB → SIM_RUNNING →
+    [SIM_PASSED → REPORT → DELIVERED] | [SIM_FAILED → DEBUG → retry]
+    """
+
+    INIT = "init"
+    SPEC_TEMPLATE = "spec_template"
+    SPEC_REVIEW = "spec_review"
+    SPEC_JSON_GEN = "spec_json_gen"
+    SPEC_CONFIRMED = "spec_confirmed"
+    ENV_CHECK = "env_check"
+    CODE_GEN_RTL = "code_gen_rtl"
+    CODE_GEN_TB = "code_gen_tb"
     SIM_RUNNING = "sim_running"
     SIM_PASSED = "sim_passed"
     SIM_FAILED = "sim_failed"
-    REPORT_DONE = "report_done"
+    DEBUG = "debug"
+    REPORT = "report"
     DELIVERED = "delivered"
     BLOCKED = "blocked"
 
@@ -152,7 +163,7 @@ class BuildState:
     datasheet: str | None = None
 
     # ---- derived / convenience -------------------------------------------
-    phase: WorkflowPhase = WorkflowPhase.RECEIVED
+    phase: WorkflowPhase = WorkflowPhase.INIT
     project_dir: str = ""
 
     # ======================================================================
@@ -275,11 +286,11 @@ class BuildState:
         state.datasheet = d.get("datasheet")
         state.project_dir = d.get("project_dir", "")
 
-        phase_raw = d.get("phase", "received")
+        phase_raw = d.get("phase", "init")
         try:
             state.phase = WorkflowPhase(phase_raw)
         except ValueError:
-            state.phase = WorkflowPhase.RECEIVED
+            state.phase = WorkflowPhase.INIT
 
         if d.get("sim_result"):
             try:
@@ -327,7 +338,7 @@ if __name__ == "__main__":
             "operation": {"kind": "mul"},
         },
         spec_approved=True,
-        phase=WorkflowPhase.SPEC_APPROVED,
+        phase=WorkflowPhase.SPEC_CONFIRMED,
     )
     state.record_failure("assertion", "observed=0 expected=6", "rtl", "fixed sign extension")
 
@@ -335,7 +346,7 @@ if __name__ == "__main__":
     restored = BuildState.from_dict(state.to_dict())
     assert restored.user_requirement == state.user_requirement
     assert restored.spec == state.spec
-    assert restored.phase == WorkflowPhase.SPEC_APPROVED
+    assert restored.phase == WorkflowPhase.SPEC_CONFIRMED
     assert restored.attempt == 2
     assert len(restored.failure_history) == 1
     assert restored.can_retry  # attempt=2, max=3
@@ -343,7 +354,7 @@ if __name__ == "__main__":
     # to_json → from_json round-trip
     json_str = state.to_json()
     from_json = BuildState.from_json(json_str)
-    assert from_json.phase == WorkflowPhase.SPEC_APPROVED
+    assert from_json.phase == WorkflowPhase.SPEC_CONFIRMED
     assert from_json.attempt == 2
 
     print("✓ BuildState round-trip OK")

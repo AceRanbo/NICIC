@@ -1,13 +1,15 @@
 # Codex Skill 元数据 — build-hw-verify
 #
-# 多 Agent 协作架构:
-#   Supervisor (主控) + 6 个专家 Agent (Spec/RTL/Testbench/Simulation/Debug/Report)
+# Gate-Enforced Multi-Agent 协作架构:
+#   Supervisor (主控) + 7 个专家 Agent (含 Review Agent)
+#   门控引擎 (gate_engine.py) 强制流程合规
+#   任务日志 (journal.py) 追踪所有执行状态
 #   调用方式: agents-as-tools (最稳定模式)
-#   工作流: 有向图 + 有限重试回边
+#   工作流: 10-phase 有向图 + gate-checked transitions
 #
-# 参考: ARCHITECTURE.md (设计原理), workflow.yaml (状态机定义)
+# 参考: SKILL.md (概述), workflow.yaml (状态机), gates.yaml (门控定义)
 
 interface:
   display_name: "Build HW Verify"
-  short_description: "Multi-agent RTL design and cocotb verification — Supervisor orchestrates Spec, RTL, Testbench, Simulation, Debug, and Report agents"
-  default_prompt: "Use $build-hw-verify to create and verify an RTL design from a natural language requirement. The Supervisor agent will orchestrate specialized sub-agents for each phase."
+  short_description: "Gate-enforced multi-agent RTL design and cocotb verification workflow with task journal tracking"
+  default_prompt: "Use $build-hw-verify to create and verify an RTL design. The orchestrator enforces gates at every phase transition — no step can be skipped."

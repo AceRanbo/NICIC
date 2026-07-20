@@ -12,3 +12,6 @@ sim_build/
 .DS_Store
 .vscode/
 .idea/
+
+# Claude Code local settings (user-specific, not shared)
+.claude/settings.local.json

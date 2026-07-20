@@ -1,7 +1,0 @@
-<testsuites name="results">
-  <testsuite name="all" package="all">
-    <property name="random_seed" value="1781512205" />
-    <testcase name="test_directed_cases" classname="test_top" file="/home/enovo/cocotb/projects/demo1_multiplier/tests/test_top.py" lineno="90" time="0.0004909038543701172" sim_time_ns="6.0" ratio_time="12222.352598348712" />
-    <testcase name="test_random_cases" classname="test_top" file="/home/enovo/cocotb/projects/demo1_multiplier/tests/test_top.py" lineno="96" time="0.002025127410888672" sim_time_ns="128.0" ratio_time="63205.89969390158" />
-  </testsuite>
-</testsuites>

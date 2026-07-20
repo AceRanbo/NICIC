@@ -1,57 +1,127 @@
-# Workflow Graph — build-hw-verify 状态机定义
+# Workflow Graph v2 — build-hw-verify 状态机定义
 #
-# 这是整个多 Agent 协作的图定义。Supervisor 按此图驱动流程。
-# 每个节点 = 一个状态，每条边 = 状态转换条件。
+# 10-phase state machine with gate-enforced transitions.
+# Each transition is guarded by gates defined in gates.yaml.
+# The orchestrator enforces gates in code — LLM cannot bypass.
 #
-# 图类型: Directed Acyclic Graph (with retry back-edges)
+# Key changes from v1:
+# - Added INIT, SPEC_TEMPLATE, SPEC_REVIEW, ENV_CHECK phases
+# - Split CODE_GEN into CODE_GEN_RTL + CODE_GEN_TB
+# - Added Review Agent checkpoints
+# - All gates are code-enforced via gate_engine.py
 
 name: build-hw-verify-workflow
-version: "1.0.0"
+version: "2.0.0"
+
+# ==========================================================================
+# Phase Definitions
+# ==========================================================================
 
 states:
-  RECEIVED:
-    description: "用户需求已收到，尚未分析"
-    on_enter: []
-    transitions:
-      - to: SPEC_DRAFT
-        trigger: "supervisor spawns Spec Agent"
-
-  SPEC_DRAFT:
-    description: "Spec Agent 已输出 spec.json，已写入项目目录，等待用户确认"
+  INIT:
+    description: "任务初始化：复制 spec 模板到项目目录"
+    agent: supervisor
     on_enter:
-      - "write complete draft to projects/<project>/spec.json"
-      - "展示完整 spec.json 路径和内容给用户"
-      - "标注不确定字段"
-      - "不要生成 RTL 或 testbench"
+      - "create project directory"
+      - "copy spec_template.md to project"
+      - "initialize task_journal.json"
     transitions:
-      - to: SPEC_APPROVED
-        trigger: "user approves spec"
-      - to: SPEC_DRAFT
-        trigger: "user requests changes"
-        action: "revise spec per user feedback"
+      - to: SPEC_TEMPLATE
+        trigger: "spec template copied and presented to user"
 
-  SPEC_APPROVED:
-    description: "用户已确认，可以生成代码"
+  SPEC_TEMPLATE:
+    description: "用户填写 spec 模板阶段"
+    agent: supervisor
     on_enter:
-      - "use the user-reviewed project spec.json as source of truth"
+      - "present spec_template.md to user"
+      - "guide user through filling if needed"
+      - "clarify ambiguous requirements via interactive Q&A"
     transitions:
-      - to: CODE_GEN
-        trigger: "approved spec is ready"
-        action: "spawn RTL Agent → spawn Testbench Agent → write files"
+      - to: SPEC_REVIEW
+        trigger: "user indicates template is filled"
+    gate_type: human  # 需要用户完成填写
 
-  CODE_GEN:
-    description: "RTL + Testbench 已生成到项目目录"
-    on_enter: []
+  SPEC_REVIEW:
+    description: "Agent 审查用户填写的 spec，确认理解无误"
+    agent: supervisor
+    on_enter:
+      - "read filled spec_template.md"
+      - "identify ambiguities or missing info"
+      - "ask clarifying questions if needed"
+      - "DO NOT proceed until all questions are resolved"
+    transitions:
+      - to: SPEC_JSON_GEN
+        trigger: "all requirements clear, no outstanding questions"
+      - to: SPEC_TEMPLATE
+        trigger: "major issues found, user needs to revise"
+    gate_type: human  # 需要用户确认理解正确
+
+  SPEC_JSON_GEN:
+    description: "通过真实宿主子 Agent 工具委托 spec-agent 生成 spec.json"
+    agent: spec-agent
+    on_enter:
+      - "call host real sub-agent tool for Spec Agent"
+      - "validate against spec.schema.json"
+      - "write to project/spec.json"
+      - "record delegation receipt with tool metadata"
+      - "present full spec.json to user for final confirmation"
+    transitions:
+      - to: SPEC_CONFIRMED
+        trigger: "user confirms spec.json is correct"
+    gate_type: human  # spec.json 必须用户确认
+
+  SPEC_CONFIRMED:
+    description: "用户已确认 spec.json，可以进入代码生成"
+    agent: supervisor
+    transitions:
+      - to: ENV_CHECK
+        trigger: "spec confirmed, begin environment check"
+
+  ENV_CHECK:
+    description: "环境检测：OS、工具链、依赖包、项目骨架生成"
+    agent: init-agent
+    on_enter:
+      - "detect OS and platform"
+      - "check verilator/cocotb/python availability"
+      - "create project skeleton (rtl/, tests/, docs/, reports/)"
+      - "report any missing dependencies"
+    transitions:
+      - to: CODE_GEN_RTL
+        trigger: "environment OK, skeleton created"
+      - to: BLOCKED
+        trigger: "critical dependency missing"
+
+  CODE_GEN_RTL:
+    description: "RTL 代码生成（委托 rtl-agent）"
+    agent: rtl-agent
+    on_enter:
+      - "call host real sub-agent tool for RTL agent with spec.json"
+      - "write generated .sv files to rtl/"
+      - "record delegation receipt with tool metadata"
+    transitions:
+      - to: CODE_GEN_TB
+        trigger: "RTL files generated and receipt recorded"
+    requires_delegation: rtl-agent
+
+  CODE_GEN_TB:
+    description: "Testbench 代码生成（委托 testbench-agent）"
+    agent: testbench-agent
+    on_enter:
+      - "call host real sub-agent tool for Testbench agent with spec.json + RTL code"
+      - "write generated .py files to tests/"
+      - "ensure tests/test_top.py exists"
+      - "record delegation receipt with tool metadata"
     transitions:
       - to: SIM_RUNNING
-        trigger: "always"
-        action: "run hw_flow.py doctor"
+        trigger: "testbench files generated and receipt recorded"
+    requires_delegation: testbench-agent
 
   SIM_RUNNING:
-    description: "仿真正在执行"
+    description: "仿真执行（确定性步骤，由 orchestrator 驱动）"
+    agent: sim-agent
     on_enter:
-      - "hw_flow.py simulate --project <dir> --timeout 60 --max-retries 1"
-      - "read reports/summary.json"
+      - "run hw_flow.py simulate --project <dir>"
+      - "parse reports/summary.json"
     transitions:
       - to: SIM_PASSED
         trigger: "sim_result.passed == true"
@@ -61,68 +131,104 @@ states:
         trigger: "sim_result.category == 'dependency'"
 
   SIM_PASSED:
-    description: "仿真通过，生成文档、knowledge 和 skill 改进建议"
-    on_enter: []
+    description: "仿真通过，进入报告生成"
+    agent: supervisor
     transitions:
-      - to: REPORT_DONE
+      - to: REPORT
         trigger: "always"
-        action: "spawn Report Agent for docs; run Supervisor retrospective artifacts"
 
   SIM_FAILED:
-    description: "仿真失败，进入诊断"
-    on_enter:
-      - "spawn Debug Agent with log + rtl + testbench + spec"
+    description: "仿真失败，进入调试"
+    agent: supervisor
     transitions:
-      - to: CODE_GEN
-        trigger: "attempt < max_retries AND fix_target is code"
-        action: "apply Debug Agent code_changes via Edit tool"
-      - to: SPEC_DRAFT
-        trigger: "attempt < max_retries AND fix_target is spec"
-        action: "revise spec with user"
+      - to: DEBUG
+        trigger: "always (if can_retry)"
+      - to: DELIVERED
+        trigger: "retry budget exhausted"
+
+  DEBUG:
+    description: "Debug Agent 分析失败原因并提出修复方案"
+    agent: debug-agent
+    on_enter:
+      - "call host real sub-agent tool for Debug agent with log + RTL + testbench + spec"
+      - "record fix proposal"
+      - "record delegation receipt with tool metadata"
+    transitions:
+      - to: CODE_GEN_RTL
+        trigger: "fix_target is 'rtl'"
+      - to: CODE_GEN_TB
+        trigger: "fix_target is 'testbench'"
+      - to: SIM_RUNNING
+        trigger: "fix applied, re-simulate"
       - to: DELIVERED
         trigger: "attempt >= max_retries"
-        action: "deliver failure report with diagnosis"
-      - to: BLOCKED
-        trigger: "category == 'dependency'"
+    requires_delegation: debug-agent
 
-  REPORT_DONE:
-    description: "设计文档、数据手册、流程 knowledge 和 skill 改进建议已生成"
+  REPORT:
+    description: "生成设计文档、数据手册、knowledge 和改进建议"
+    agent: report-agent
     on_enter:
-      - "write docs/design.md"
-      - "write docs/datasheet.md"
-      - "write skills/build-hw-verify/knowledge_base/knowledge_<taskname>_<timestamp>.md"
-      - "write skills/build-hw-verify/Improvements/improvement_<taskname>_<timestamp>.md"
+      - "call host real sub-agent tool for Report agent for docs/design.md + docs/datasheet.md"
+      - "supervisor generates knowledge_base/ and Improvements/"
+      - "record delegation receipt with tool metadata"
     transitions:
       - to: DELIVERED
-        trigger: "always"
-
-  BLOCKED:
-    description: "被阻塞，无法自动恢复"
-    on_enter:
-      - "report exact missing dependencies"
-      - "do NOT modify RTL or testbench"
-    transitions: []
-    terminal: true
+        trigger: "all reports generated"
+    requires_delegation: report-agent
 
   DELIVERED:
     description: "最终交付"
-    on_enter:
-      - "present design doc, RTL, testbench, datasheet, knowledge, improvement proposal, simulation summary"
-      - "state clearly: PASS / FAIL / BLOCKED"
-    transitions: []
     terminal: true
+    on_enter:
+      - "present all deliverables to user"
+      - "state clearly: PASS / FAIL / BLOCKED"
+      - "close task_journal.json"
 
-# 回边 (retry loop): SIM_FAILED → CODE_GEN 或 SIM_FAILED → SPEC_DRAFT
-# 这是图中唯一的循环，由 Supervisor 的 attempt 计数器控制边界
+  BLOCKED:
+    description: "被阻塞，无法自动恢复"
+    terminal: true
+    on_enter:
+      - "report exact blocking reason"
+      - "do NOT modify any code"
+      - "wait for user intervention"
+
+# ==========================================================================
+# Retry Configuration
+# ==========================================================================
 
 retry_config:
   default_max_retries: 3
   stop_on_categories: [dependency]
-  escalate_on_repeat: true  # 同一失败两次 → 询问用户
+  escalate_on_repeat: true  # same failure twice → ask user
 
-# Agent 调用配置
+# ==========================================================================
+# Agent Configuration
+# ==========================================================================
+
 agent_config:
-  mode: agents-as-tools        # 主控模式
-  concurrency: sequential       # 顺序执行 (各 agent 有依赖关系)
-  context_injection: minimal    # 每个 agent 只注入相关上下文
-  stateless_specialists: true   # 子 agent 不保留状态
+  mode: host-real-subagent-required
+  concurrency: sequential
+  context_injection: minimal
+  stateless_specialists: true
+  fallback_to_supervisor: false
+  unavailable_policy: BLOCKED
+  failure_policy: BLOCKED
+  host_tool_map:
+    comate: delegate_subagent
+    codex: spawn_agent
+
+delegation_contract:
+  SPEC_JSON_GEN: spec-agent
+  CODE_GEN_RTL: rtl-agent
+  CODE_GEN_TB: testbench-agent
+  DEBUG: debug-agent
+  REPORT: report-agent
+
+# ==========================================================================
+# Review Checkpoints
+# ==========================================================================
+# review-agent is automatically invoked at these transitions:
+review_checkpoints:
+  - after: SPEC_JSON_GEN     # verify spec quality before user confirmation
+  - after: CODE_GEN_TB       # verify code completeness before simulation
+  - after: REPORT            # verify deliverables before final delivery

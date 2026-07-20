@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "task_journal.schema.json",
+  "title": "Task Journal",
+  "description": "Schema for the task_journal.json execution log used by build-hw-verify orchestrator.",
+  "type": "object",
+  "required": ["task_id", "created_at", "current_phase", "phases", "events"],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "description": "Unique identifier for this task execution."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO timestamp when the task was created."
+    },
+    "current_phase": {
+      "type": "string",
+      "description": "Name of the currently active phase."
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Task-level metadata (requirement, project_dir, etc.).",
+      "additionalProperties": true
+    },
+    "phases": {
+      "type": "array",
+      "description": "Ordered list of phase execution records.",
+      "items": {
+        "type": "object",
+        "required": ["phase"],
+        "properties": {
+          "phase": {
+            "type": "string",
+            "description": "Phase name (e.g., INIT, SPEC_TEMPLATE, CODE_GEN_RTL)."
+          },
+          "started_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "ISO timestamp when this phase started."
+          },
+          "ended_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "ISO timestamp when this phase ended. Null if still active."
+          },
+          "agent": {
+            "type": "string",
+            "description": "Agent responsible for this phase."
+          },
+          "evidence": {
+            "type": "object",
+            "description": "Key-value evidence collected during this phase.",
+            "additionalProperties": true
+          },
+          "delegation_receipts": {
+            "type": "array",
+            "description": "Receipts from sub-agent delegations.",
+            "items": {
+              "type": "object",
+              "required": ["agent", "timestamp", "tool", "invocation_id", "status", "artifact_paths"],
+              "properties": {
+                "agent": {
+                  "type": "string",
+                  "description": "Name of the delegated agent."
+                },
+                "timestamp": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "output_summary": {
+                  "type": "string",
+                  "description": "Brief summary of agent output."
+                },
+                "output_hash": {
+                  "type": "string",
+                  "description": "Hash of agent output for verification."
+                },
+                "host": {
+                  "type": "string",
+                  "enum": ["", "comate", "codex"],
+                  "description": "Host platform that provided the sub-agent tool."
+                },
+                "tool": {
+                  "type": "string",
+                  "enum": ["delegate_subagent", "spawn_agent"],
+                  "description": "Real host sub-agent tool used for delegation."
+                },
+                "invocation_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Host tool invocation identifier."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["completed"],
+                  "description": "Delegated sub-agent completion status."
+                },
+                "artifact_paths": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "Artifacts produced by the delegated sub-agent."
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "gate_status": {
+            "type": "string",
+            "enum": ["", "passed", "waiting_human", "waiting_review", "blocked", "fail"],
+            "description": "Last gate check result for this phase."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "events": {
+      "type": "array",
+      "description": "Chronological event log.",
+      "items": {
+        "type": "object",
+        "required": ["timestamp", "event_type", "phase", "actor"],
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "task_created",
+              "phase_started",
+              "phase_ended",
+              "agent_delegated",
+              "agent_completed",
+              "gate_checked",
+              "gate_blocked",
+              "human_confirmed",
+              "review_requested",
+              "review_completed",
+              "error",
+              "retry",
+              "escalation",
+              "note"
+            ]
+          },
+          "phase": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "description": "Who triggered this event (supervisor, agent name, user, gate_engine)."
+          },
+          "data": {
+            "type": "object",
+            "description": "Event-specific payload.",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

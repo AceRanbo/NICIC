@@ -1,0 +1,58 @@
+{
+  "$comment": "spec.json template — fill all fields based on user's spec_template.md input",
+  "module_name": "",
+  "language": "systemverilog",
+  "design_type": "combinational|sequential|ip_block",
+  "description": "",
+  "signed": false,
+  "ports": [
+    {
+      "name": "",
+      "direction": "input|output|inout",
+      "width": 1,
+      "role": "",
+      "description": ""
+    }
+  ],
+  "operation": {
+    "kind": "",
+    "expression": "",
+    "latency": "combinational",
+    "semantics": ""
+  },
+  "behavior": {
+    "summary": "",
+    "reset": "",
+    "transactions": [],
+    "invariants": [],
+    "corner_cases": []
+  },
+  "clocks": [],
+  "resets": [],
+  "test_strategy": {
+    "method": "cocotb",
+    "layout": "single_file",
+    "directed": [
+      {
+        "description": "",
+        "inputs": {},
+        "expected": {},
+        "sequence": []
+      }
+    ],
+    "random_seed": 20260520,
+    "random_count": 128,
+    "coverage": [],
+    "assertions": []
+  },
+  "interfaces": [],
+  "registers": [],
+  "submodules": [],
+  "fsm": {},
+  "parameters": [],
+  "metadata": {
+    "project_name": "",
+    "version": "0.1.0",
+    "owner": "build-hw-verify"
+  }
+}
