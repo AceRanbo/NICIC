@@ -1,0 +1,12 @@
+# OpenRTLSet RAG generated artifacts
+rag_openrtl/db/
+rag_openrtl/vectors/
+rag_openrtl/models/
+rag_openrtl/reports/*.log
+
+# Delivery archives generated locally
+delivery_artifacts/
+
+# Python caches
+__pycache__/
+*.py[cod]

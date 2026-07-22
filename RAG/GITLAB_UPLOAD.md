@@ -1,4 +1,4 @@
-# GitLab Upload Guide
+﻿# GitLab Upload Guide
 
 Target:
 
@@ -37,8 +37,8 @@ git remote add origin http://192.168.0.188/AI4IC/ai4ic.git
 git fetch origin
 git checkout yyh-dev
 git add .gitignore DELIVERY.md MANIFEST.md RESTORE.md GITLAB_UPLOAD.md
-git add rag_openrtl/README.md rag_openrtl/NEXT_STEPS.md rag_openrtl/requirements.txt
-git add rag_openrtl/scripts rag_openrtl/reports/inventory.json
+git add RAG/rag_openrtl/README.md RAG/rag_openrtl/NEXT_STEPS.md RAG/rag_openrtl/requirements.txt
+git add RAG/rag_openrtl/scripts RAG/rag_openrtl/reports/inventory.json
 git commit -m "Add OpenRTLSet local RAG delivery"
 git push origin yyh-dev
 ```
@@ -69,4 +69,6 @@ After downloading the source and artifact archives, follow:
 ```text
 RESTORE.md
 ```
+
+
 

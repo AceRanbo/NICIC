@@ -1,4 +1,4 @@
-import argparse
+﻿import argparse
 import json
 import re
 import sqlite3
@@ -169,3 +169,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

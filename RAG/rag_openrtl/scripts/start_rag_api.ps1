@@ -1,4 +1,4 @@
-Set-Location "C:\AI4IC\rag_openrtl"
+﻿Set-Location "C:\AI4IC\RAG\rag_openrtl"
 python .\scripts\06_rag_api.py `
   --db .\db\openrtlset.sqlite `
   --persist-dir .\vectors\chroma `
@@ -7,3 +7,5 @@ python .\scripts\06_rag_api.py `
   --host 127.0.0.1 `
   --port 8765 `
   *> .\reports\rag_api.combined.log
+
+

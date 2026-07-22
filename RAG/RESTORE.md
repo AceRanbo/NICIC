@@ -1,4 +1,4 @@
-# Restore Guide
+﻿# Restore Guide
 
 This guide restores the OpenRTLSet RAG system from the Git repository plus large artifact archives.
 
@@ -6,7 +6,7 @@ This guide restores the OpenRTLSet RAG system from the Git repository plus large
 
 ```powershell
 git clone -b yyh-dev http://192.168.0.188/AI4IC/ai4ic.git C:\AI4IC
-cd C:\AI4IC\rag_openrtl
+cd C:\AI4IC\RAG\rag_openrtl
 ```
 
 ## 2. Install Dependencies
@@ -20,23 +20,23 @@ python -m pip install -r requirements.txt
 Extract the archive files so the following paths exist:
 
 ```text
-C:\AI4IC\rag_openrtl\db\openrtlset.sqlite
-C:\AI4IC\rag_openrtl\vectors\chroma\
-C:\AI4IC\rag_openrtl\models\all-MiniLM-L6-v2\
+C:\AI4IC\RAG\rag_openrtl\db\openrtlset.sqlite
+C:\AI4IC\RAG\rag_openrtl\vectors\chroma\
+C:\AI4IC\RAG\rag_openrtl\models\all-MiniLM-L6-v2\
 ```
 
 Expected archive mapping:
 
 ```text
-openrtlset_sqlite.zip          -> rag_openrtl/db/
-openrtlset_chroma_vectors.zip  -> rag_openrtl/vectors/
-all-MiniLM-L6-v2_model.zip     -> rag_openrtl/models/
+openrtlset_sqlite.zip          -> RAG/rag_openrtl/db/
+openrtlset_chroma_vectors.zip  -> RAG/rag_openrtl/vectors/
+all-MiniLM-L6-v2_model.zip     -> RAG/rag_openrtl/models/
 ```
 
 ## 4. Start API
 
 ```powershell
-cd C:\AI4IC\rag_openrtl
+cd C:\AI4IC\RAG\rag_openrtl
 python .\scripts\06_rag_api.py `
   --db .\db\openrtlset.sqlite `
   --persist-dir .\vectors\chroma `
@@ -78,4 +78,6 @@ If large artifacts are not available, rebuild from the original local OpenRTLSet
 python .\scripts\02_build_sqlite.py --dataset C:\OpenRTLSet\dataset --db .\db\openrtlset.sqlite
 python .\scripts\04_build_chroma.py --db .\db\openrtlset.sqlite --persist-dir .\vectors\chroma --collection openrtlset_modules_desc_all --model .\models\all-MiniLM-L6-v2 --channel description --limit 0 --batch-size 128 --reset
 ```
+
+
 

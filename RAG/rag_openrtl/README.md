@@ -1,4 +1,4 @@
-# OpenRTLSet Local Database
+﻿# OpenRTLSet Local Database
 
 This workspace builds a local searchable database from `C:\OpenRTLSet`.
 
@@ -21,14 +21,14 @@ C:\OpenRTLSet\
 ## Setup
 
 ```powershell
-cd C:\AI4IC\rag_openrtl
+cd C:\AI4IC\RAG\rag_openrtl
 python -m pip install -r requirements.txt
 ```
 
 Embedding model used for local vector search:
 
 ```text
-C:\AI4IC\rag_openrtl\models\all-MiniLM-L6-v2
+C:\AI4IC\RAG\rag_openrtl\models\all-MiniLM-L6-v2
 ```
 
 ## Inspect
@@ -58,7 +58,7 @@ python .\scripts\04_build_chroma.py `
   --db .\db\openrtlset.sqlite `
   --persist-dir .\vectors\chroma `
   --collection openrtlset_modules_10k `
-  --model C:\AI4IC\rag_openrtl\models\all-MiniLM-L6-v2 `
+  --model C:\AI4IC\RAG\rag_openrtl\models\all-MiniLM-L6-v2 `
   --channel description `
   --limit 10000 `
   --batch-size 128 `
@@ -72,7 +72,7 @@ python .\scripts\04_build_chroma.py `
   --db .\db\openrtlset.sqlite `
   --persist-dir .\vectors\chroma `
   --collection openrtlset_modules_desc_all `
-  --model C:\AI4IC\rag_openrtl\models\all-MiniLM-L6-v2 `
+  --model C:\AI4IC\RAG\rag_openrtl\models\all-MiniLM-L6-v2 `
   --channel description `
   --limit 0 `
   --batch-size 128 `
@@ -86,7 +86,7 @@ python .\scripts\05_hybrid_search.py `
   --db .\db\openrtlset.sqlite `
   --persist-dir .\vectors\chroma `
   --collection openrtlset_modules_desc_all `
-  --model C:\AI4IC\rag_openrtl\models\all-MiniLM-L6-v2 `
+  --model C:\AI4IC\RAG\rag_openrtl\models\all-MiniLM-L6-v2 `
   --query "axi fifo with handshake valid ready signals" `
   --limit 5 `
   --candidates 20
@@ -99,7 +99,7 @@ python .\scripts\05_hybrid_search.py `
   --db .\db\openrtlset.sqlite `
   --persist-dir .\vectors\chroma `
   --collection openrtlset_modules_code_head_10k `
-  --model C:\AI4IC\rag_openrtl\models\all-MiniLM-L6-v2 `
+  --model C:\AI4IC\RAG\rag_openrtl\models\all-MiniLM-L6-v2 `
   --query "always posedge fifo valid ready pointer" `
   --limit 5 `
   --candidates 20
@@ -110,7 +110,7 @@ python .\scripts\05_hybrid_search.py `
 Start the OpenRTLSet RAG API:
 
 ```powershell
-cd C:\AI4IC\rag_openrtl
+cd C:\AI4IC\RAG\rag_openrtl
 python .\scripts\06_rag_api.py `
   --db .\db\openrtlset.sqlite `
   --persist-dir .\vectors\chroma `
@@ -131,9 +131,9 @@ Start-Process -FilePath python -ArgumentList @(
   '--model','.\models\all-MiniLM-L6-v2',
   '--host','127.0.0.1',
   '--port','8765'
-) -WorkingDirectory 'C:\AI4IC\rag_openrtl' -WindowStyle Hidden `
-  -RedirectStandardOutput 'C:\AI4IC\rag_openrtl\reports\rag_api.out.log' `
-  -RedirectStandardError 'C:\AI4IC\rag_openrtl\reports\rag_api.err.log'
+) -WorkingDirectory 'C:\AI4IC\RAG\rag_openrtl' -WindowStyle Hidden `
+  -RedirectStandardOutput 'C:\AI4IC\RAG\rag_openrtl\reports\rag_api.out.log' `
+  -RedirectStandardError 'C:\AI4IC\RAG\rag_openrtl\reports\rag_api.err.log'
 ```
 
 Health check:
@@ -218,3 +218,5 @@ python .\scripts\04_build_chroma.py `
   --max-code-chars 2000 `
   --reset
 ```
+
+

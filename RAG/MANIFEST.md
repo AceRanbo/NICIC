@@ -1,9 +1,9 @@
-# Manifest
+﻿# Manifest
 
 ## Source Files
 
 ```text
-rag_openrtl/
+RAG/rag_openrtl/
   README.md
   NEXT_STEPS.md
   requirements.txt
@@ -26,18 +26,18 @@ rag_openrtl/
 These are intentionally excluded from normal Git commits:
 
 ```text
-rag_openrtl/db/openrtlset.sqlite
-rag_openrtl/vectors/chroma/
-rag_openrtl/models/all-MiniLM-L6-v2/
+RAG/rag_openrtl/db/openrtlset.sqlite
+RAG/rag_openrtl/vectors/chroma/
+RAG/rag_openrtl/models/all-MiniLM-L6-v2/
 ```
 
 ## Database Summary
 
 ```text
 Rows: 131,309
-SQLite DB: rag_openrtl/db/openrtlset.sqlite
-Vector DB: rag_openrtl/vectors/chroma
-Embedding model: rag_openrtl/models/all-MiniLM-L6-v2
+SQLite DB: RAG/rag_openrtl/db/openrtlset.sqlite
+Vector DB: RAG/rag_openrtl/vectors/chroma
+Embedding model: RAG/rag_openrtl/models/all-MiniLM-L6-v2
 Default vector collection: openrtlset_modules_desc_all
 Code-head collection: openrtlset_modules_code_head_10k
 ```
@@ -58,3 +58,5 @@ POST /search/hybrid
 POST /module
 POST /rag/context
 ```
+
+

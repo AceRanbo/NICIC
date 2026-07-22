@@ -1,4 +1,4 @@
-"""Export OpenRTLSet database to knowledge documents for 文心快码."""
+﻿"""Export OpenRTLSet database to knowledge documents for 鏂囧績蹇爜."""
 import argparse
 import json
 import sqlite3
@@ -214,9 +214,10 @@ def main() -> None:
     print(f"\nDone. Output directory: {output_dir.absolute()}")
     print("\nNext steps:")
     print("  1. Review the exported files")
-    print("  2. Click '添加知识' in 文心快码 knowledge set")
+    print("  2. Click '娣诲姞鐭ヨ瘑' in 鏂囧績蹇爜 knowledge set")
     print("  3. Upload the .md files (or a zip archive)")
 
 
 if __name__ == "__main__":
     main()
+

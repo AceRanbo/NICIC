@@ -1,4 +1,4 @@
-# Next Steps
+﻿# Next Steps
 
 The current database is the first layer:
 
@@ -14,7 +14,7 @@ Status: full description index and local API are available.
 Current local embedding model:
 
 ```text
-C:\AI4IC\rag_openrtl\models\all-MiniLM-L6-v2
+C:\AI4IC\RAG\rag_openrtl\models\all-MiniLM-L6-v2
 ```
 
 Current Chroma collections:
@@ -126,3 +126,5 @@ Expected time: 1-2 days.
 - `children_index` is experimental and not fully reliable.
 - Semantic search over code can be weaker than keyword search unless code-oriented embeddings are tested.
 - Cloud fallback must be controlled to avoid sending large RTL snippets externally.
+
+

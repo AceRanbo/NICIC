@@ -1,4 +1,4 @@
-# OpenRTLSet RAG System Delivery
+﻿# OpenRTLSet RAG System Delivery
 
 GitLab target:
 
@@ -22,11 +22,11 @@ Do not commit the generated SQLite database, Chroma vector store, or embedding m
 Commit these files/directories:
 
 ```text
-rag_openrtl/README.md
-rag_openrtl/NEXT_STEPS.md
-rag_openrtl/requirements.txt
-rag_openrtl/scripts/
-rag_openrtl/reports/inventory.json
+RAG/rag_openrtl/README.md
+RAG/rag_openrtl/NEXT_STEPS.md
+RAG/rag_openrtl/requirements.txt
+RAG/rag_openrtl/scripts/
+RAG/rag_openrtl/reports/inventory.json
 .gitignore
 DELIVERY.md
 MANIFEST.md
@@ -46,9 +46,9 @@ delivery_artifacts/all-MiniLM-L6-v2_model.zip
 These artifacts restore:
 
 ```text
-rag_openrtl/db/openrtlset.sqlite
-rag_openrtl/vectors/chroma/
-rag_openrtl/models/all-MiniLM-L6-v2/
+RAG/rag_openrtl/db/openrtlset.sqlite
+RAG/rag_openrtl/vectors/chroma/
+RAG/rag_openrtl/models/all-MiniLM-L6-v2/
 ```
 
 ## Current Implemented Capabilities
@@ -71,4 +71,6 @@ rag_openrtl/models/all-MiniLM-L6-v2/
 - The original OpenRTLSet dataset is not included in this delivery.
 - OpenRTLSet entries include mixed licenses; downstream code generation must preserve license awareness.
 - The current machine does not expose CUDA to PyTorch, so embedding generation has been CPU-bound.
+
+
 

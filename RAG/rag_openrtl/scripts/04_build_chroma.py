@@ -1,4 +1,4 @@
-import argparse
+﻿import argparse
 import sqlite3
 from pathlib import Path
 
@@ -141,3 +141,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
