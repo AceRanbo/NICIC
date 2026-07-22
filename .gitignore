@@ -1,14 +1,13 @@
-.agents/
-.codex/
-.comate/
+# OpenRTLSet RAG generated artifacts
+rag_openrtl/db/
+rag_openrtl/vectors/
+rag_openrtl/models/
+rag_openrtl/reports/*.log
+
+# Delivery archives generated locally
+delivery_artifacts/
+
+# Python caches
 __pycache__/
 *.py[cod]
-.pytest_cache/
 
-# Simulator/build outputs
-sim_build/
-
-# Local editor and OS metadata
-.DS_Store
-.vscode/
-.idea/

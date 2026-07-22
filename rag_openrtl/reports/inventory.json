@@ -1,0 +1,222 @@
+{
+  "dataset_path": "C:\\OpenRTLSet\\dataset",
+  "num_rows": 131309,
+  "features": {
+    "index": "Value('int64')",
+    "ioheader": "Value('string')",
+    "verilog_code": "Value('string')",
+    "full_code": "Value('string')",
+    "llm_response": "Value('string')",
+    "Repo_url": "Value('string')",
+    "lic_name": "Value('string')",
+    "children_index": "List(Value('int64'))"
+  },
+  "sample_count": 5,
+  "samples": [
+    {
+      "index": {
+        "type": "int",
+        "value": 777777353289
+      },
+      "ioheader": {
+        "type": "string",
+        "length": 632,
+        "preview": "module top\n#(parameter param97 = (&(!({{(8'h9d), (8'hb3)}, {(7'h43), (8'hbf)}} ^ (((8'hba) == (8'hba)) ? {(8'h9f)} : {(8'hb8), (8'haf)})))), \nparameter param98 = ((8'h9d) ? ((((~|param97) ? {param97} : (param97 || param97)) ? ((param97 + param97) * param97) : ({param97, (8'ha1)} >= param97)) << (&(~"
+      },
+      "verilog_code": {
+        "type": "string",
+        "length": 10685,
+        "preview": "wire signed [(5'h14):(1'h0)] wire87;\n  wire [(5'h10):(1'h0)] wire86;\n  wire signed [(2'h3):(1'h0)] wire85;\n  wire [(5'h15):(1'h0)] wire75;\n  wire signed [(4'hf):(1'h0)] wire74;\n  wire signed [(3'h4):(1'h0)] wire73;\n  wire [(3'h6):(1'h0)] wire72;\n  wire [(4'he):(1'h0)] wire58;\n  wire signed [(3'h4):("
+      },
+      "full_code": {
+        "type": "string",
+        "length": 11317,
+        "preview": "module top\n#(parameter param97 = (&(!({{(8'h9d), (8'hb3)}, {(7'h43), (8'hbf)}} ^ (((8'hba) == (8'hba)) ? {(8'h9f)} : {(8'hb8), (8'haf)})))), \nparameter param98 = ((8'h9d) ? ((((~|param97) ? {param97} : (param97 || param97)) ? ((param97 + param97) * param97) : ({param97, (8'ha1)} >= param97)) << (&(~"
+      },
+      "llm_response": {
+        "type": "string",
+        "length": 859,
+        "preview": "\n\nThe Verilog module \"top\" is a sequential circuit designed to process multiple input signals using a combination of combinational logic and stateful elements. It is controlled by a clock signal \"clk\" and produces an output \"y\" based on the inputs and internal states stored in various registers. The"
+      },
+      "Repo_url": {
+        "type": "string",
+        "length": 34,
+        "preview": "https://github.com/lac-dcc/chimera"
+      },
+      "lic_name": {
+        "type": "string",
+        "length": 31,
+        "preview": "GNU General Public License v3.0"
+      },
+      "children_index": {
+        "type": "list",
+        "length": 0,
+        "preview": []
+      }
+    },
+    {
+      "index": {
+        "type": "int",
+        "value": 777777315841
+      },
+      "ioheader": {
+        "type": "string",
+        "length": 202,
+        "preview": "module memory #(parameter width=10 )(\n    input  wire [7:0] datain,\n    output reg  [7:0] dataout,\n    input  wire clk,\n    input  wire [width-1:0] addr,\n    input  wire en,\n    input  wire we\t\t\n    );\n"
+      },
+      "verilog_code": {
+        "type": "string",
+        "length": 278,
+        "preview": "reg [7:0] mem[(2**width)-1:0];\n\n`ifdef SIM_SKIPPROG\n\tinitial $readmemh(\"../../asm/out/ym09.hex\", mem, (2**width)-4096, (2**width)-1 );\n`endif\n\nalways @(negedge clk) begin\n\tif( en ) begin\n\t\tif( we ) \n\t\t\tmem[addr] <= datain;\n\t\telse \n\t\t\tdataout  <= mem[addr];\n\tend\t\t\nend\n\nendmodule"
+      },
+      "full_code": {
+        "type": "string",
+        "length": 480,
+        "preview": "module memory #(parameter width=10 )(\n    input  wire [7:0] datain,\n    output reg  [7:0] dataout,\n    input  wire clk,\n    input  wire [width-1:0] addr,\n    input  wire en,\n    input  wire we\t\t\n    );\nreg [7:0] mem[(2**width)-1:0];\n\n`ifdef SIM_SKIPPROG\n\tinitial $readmemh(\"../../asm/out/ym09.hex\", m"
+      },
+      "llm_response": {
+        "type": "string",
+        "length": 1600,
+        "preview": "\n\nThe Verilog module \"memory\" implements a parameterizable memory block with a fixed data width of 8 bits and an address width determined by the \"width\" parameter, which is set to 10 by default. This results in a memory array of size 1024x8 bits. The module supports both read and write operations, c"
+      },
+      "Repo_url": {
+        "type": "string",
+        "length": 30,
+        "preview": "https://github.com/jotego/jt51"
+      },
+      "lic_name": {
+        "type": "string",
+        "length": 31,
+        "preview": "GNU General Public License v3.0"
+      },
+      "children_index": {
+        "type": "list",
+        "length": 0,
+        "preview": []
+      }
+    },
+    {
+      "index": {
+        "type": "int",
+        "value": 88888836098
+      },
+      "ioheader": {
+        "type": "string",
+        "length": 478,
+        "preview": "module wideexpr_00701(ctrl, u0, u1, u2, u3, u4, u5, u6, u7, s0, s1, s2, s3, s4, s5, s6, s7, y);\ninput [7:0] ctrl;\n  input [0:0] u0;\n  input [1:0] u1;\n  input [2:0] u2;\n  input [3:0] u3;\n  input [4:0] u4;\n  input [5:0] u5;\n  input [6:0] u6;\n  input [7:0] u7;\n  input signed [0:0] s0;\n  input signed [1"
+      },
+      "verilog_code": {
+        "type": "string",
+        "length": 1189,
+        "preview": "wire [15:0] y0;\n  wire [15:0] y1;\n  wire [15:0] y2;\n  wire [15:0] y3;\n  wire [15:0] y4;\n  wire [15:0] y5;\n  wire [15:0] y6;\n  wire [15:0] y7;\n  assign y = {y0,y1,y2,y3,y4,y5,y6,y7};\n  assign y0 = s7;\n  assign y1 = $signed(s4);\n  assign y2 = {s0,+(((ctrl[3]?((ctrl[4]?6'sb000111:+(($signed(5'sb01001))"
+      },
+      "full_code": {
+        "type": "string",
+        "length": 1667,
+        "preview": "module wideexpr_00701(ctrl, u0, u1, u2, u3, u4, u5, u6, u7, s0, s1, s2, s3, s4, s5, s6, s7, y);\ninput [7:0] ctrl;\n  input [0:0] u0;\n  input [1:0] u1;\n  input [2:0] u2;\n  input [3:0] u3;\n  input [4:0] u4;\n  input [5:0] u5;\n  input [6:0] u6;\n  input [7:0] u7;\n  input signed [0:0] s0;\n  input signed [1"
+      },
+      "llm_response": {
+        "type": "string",
+        "length": 1396,
+        "preview": "\n\nThe module wideexpr_00701 is a digital circuit designed to process multiple input signals and generate a wide 128-bit output based on complex logical and arithmetic operations. It serves as a wide expression evaluator, likely for applications requiring data processing with various control conditio"
+      },
+      "Repo_url": {
+        "type": "string",
+        "length": 46,
+        "preview": "https://github.com/masc-ucsc/livehd_regression"
+      },
+      "lic_name": {
+        "type": "string",
+        "length": 18,
+        "preview": "Apache License 2.0"
+      },
+      "children_index": {
+        "type": "list",
+        "length": 0,
+        "preview": []
+      }
+    },
+    {
+      "index": {
+        "type": "int",
+        "value": 88888836102
+      },
+      "ioheader": {
+        "type": "string",
+        "length": 79,
+        "preview": "module isramsd_decoder(d,a,enbl);\ninput [2:0]a;\ninput enbl;\noutput reg [7:0]d;\n"
+      },
+      "verilog_code": {
+        "type": "string",
+        "length": 392,
+        "preview": "always @(a) \n  begin\n    if(enbl==1)\n      begin\n        d[0] = !a[0] & !a[1] & !a[2];\n        d[1] = a[0] & !a[1] & !a[2];\n        d[2] = !a[0] & a[1] & !a[2];\n        d[3] = a[0] & a[1] & !a[2];\n        d[4] = !a[0] & !a[1] & a[2];\n        d[5] = a[0] & !a[1] & a[2];\n        d[6] = !a[0] & a[1] & "
+      },
+      "full_code": {
+        "type": "string",
+        "length": 471,
+        "preview": "module isramsd_decoder(d,a,enbl);\ninput [2:0]a;\ninput enbl;\noutput reg [7:0]d;\nalways @(a) \n  begin\n    if(enbl==1)\n      begin\n        d[0] = !a[0] & !a[1] & !a[2];\n        d[1] = a[0] & !a[1] & !a[2];\n        d[2] = !a[0] & a[1] & !a[2];\n        d[3] = a[0] & a[1] & !a[2];\n        d[4] = !a[0] & !"
+      },
+      "llm_response": {
+        "type": "string",
+        "length": 1913,
+        "preview": "\n\nThe module isramsd_decoder is a combinational logic circuit designed to decode a 3-bit input address a into an 8-bit output data d. It serves as a decoder where each bit of the output corresponds to a specific combination of the input address bits. The circuit includes an enable signal enbl that c"
+      },
+      "Repo_url": {
+        "type": "string",
+        "length": 43,
+        "preview": "https://github.com/inderjit303/32-bit-SRAM-"
+      },
+      "lic_name": {
+        "type": "string",
+        "length": 31,
+        "preview": "GNU General Public License v3.0"
+      },
+      "children_index": {
+        "type": "list",
+        "length": 0,
+        "preview": []
+      }
+    },
+    {
+      "index": {
+        "type": "int",
+        "value": 777777315852
+      },
+      "ioheader": {
+        "type": "string",
+        "length": 1328,
+        "preview": "module sep32 #(parameter width=10, parameter stg=5'd0)\n(\n    input   clk,\n    input   cen,\n    input [width-1:0] mixed,\n    input [4:0] cnt,\n\n    output reg [width-1:0]  slot_00,\n    output reg [width-1:0]  slot_01,\n    output reg [width-1:0]  slot_02,\n    output reg [width-1:0]  slot_03,\n    output"
+      },
+      "verilog_code": {
+        "type": "string",
+        "length": 1320,
+        "preview": "reg [4:0] cntadj;\n\nreg [width-1:0] slots[0:31] ;\n\nlocalparam pos0 = 33-stg;\n\n\nalways @(*)\n    cntadj = (cnt+pos0)%32;\n\n\nalways @(posedge clk) if(cen) begin\n    slots[cntadj] <= mixed;\n    case( cntadj ) \n        5'o00:  slot_00 <= mixed;\n        5'o01:  slot_01 <= mixed;\n        5'o02:  slot_02 <= m"
+      },
+      "full_code": {
+        "type": "string",
+        "length": 2648,
+        "preview": "module sep32 #(parameter width=10, parameter stg=5'd0)\n(\n    input   clk,\n    input   cen,\n    input [width-1:0] mixed,\n    input [4:0] cnt,\n\n    output reg [width-1:0]  slot_00,\n    output reg [width-1:0]  slot_01,\n    output reg [width-1:0]  slot_02,\n    output reg [width-1:0]  slot_03,\n    output"
+      },
+      "llm_response": {
+        "type": "string",
+        "length": 756,
+        "preview": "\n\nThe sep32 module is designed to function as a register file or FIFO-like structure, storing data from the mixed input into one of 32 slots. It uses a parameterized width for each slot and an adjustable starting point (stg) to determine the slot index. The module operates sequentially, triggered by"
+      },
+      "Repo_url": {
+        "type": "string",
+        "length": 30,
+        "preview": "https://github.com/jotego/jt51"
+      },
+      "lic_name": {
+        "type": "string",
+        "length": 31,
+        "preview": "GNU General Public License v3.0"
+      },
+      "children_index": {
+        "type": "list",
+        "length": 0,
+        "preview": []
+      }
+    }
+  ]
+}
