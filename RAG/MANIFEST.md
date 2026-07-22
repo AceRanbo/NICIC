@@ -19,6 +19,15 @@ RAG/rag_openrtl/
     start_rag_api.ps1
   reports/
     inventory.json
+RAG/
+  DELIVERY.md
+  RESTORE.md
+  GITLAB_UPLOAD.md
+  MANIFEST.md
+  DEVELOPMENT.md
+  USER_GUIDE.md
+  API_REFERENCE.md
+  DELIVERY_REPORT.md
 ```
 
 ## Generated Runtime Artifacts
@@ -57,6 +66,17 @@ GET  /health
 POST /search/hybrid
 POST /module
 POST /rag/context
+```
+
+## Documentation Summary
+
+```text
+RAG/DEVELOPMENT.md       Developer-oriented architecture and implementation notes
+RAG/USER_GUIDE.md        Restore, setup, startup, query examples, troubleshooting
+RAG/API_REFERENCE.md     Endpoint contracts and JSON examples
+RAG/DELIVERY_REPORT.md   Delivery summary, acceptance checklist, future work
+RAG/RESTORE.md           Artifact restoration checklist
+RAG/DELIVERY.md          Delivery strategy and package overview
 ```
 
 

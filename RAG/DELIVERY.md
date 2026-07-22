@@ -31,7 +31,20 @@ RAG/rag_openrtl/reports/inventory.json
 DELIVERY.md
 MANIFEST.md
 RESTORE.md
+DEVELOPMENT.md
+USER_GUIDE.md
+API_REFERENCE.md
+DELIVERY_REPORT.md
 ```
+
+The detailed handover documents are:
+
+- `DEVELOPMENT.md`: development background, architecture, data model, retrieval
+  design, limitations, and next engineering work.
+- `USER_GUIDE.md`: restore, setup, startup, query examples, and troubleshooting.
+- `API_REFERENCE.md`: endpoint definitions and request/response examples.
+- `DELIVERY_REPORT.md`: completed work, delivered assets, acceptance checklist,
+  and follow-up plan.
 
 ## Large Artifacts
 
@@ -49,6 +62,13 @@ These artifacts restore:
 RAG/rag_openrtl/db/openrtlset.sqlite
 RAG/rag_openrtl/vectors/chroma/
 RAG/rag_openrtl/models/all-MiniLM-L6-v2/
+```
+
+Uploaded package:
+
+```text
+GitLab Package Registry: http://192.168.0.188/AI4IC/ai4ic/-/packages
+Package: openrtlset-rag / v0.1.0
 ```
 
 ## Current Implemented Capabilities

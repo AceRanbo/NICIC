@@ -17,6 +17,13 @@ python -m pip install -r requirements.txt
 
 ## 3. Restore Large Artifacts
 
+Download the runtime archives from GitLab Package Registry:
+
+```text
+Package: openrtlset-rag / v0.1.0
+URL:     http://192.168.0.188/AI4IC/ai4ic/-/packages
+```
+
 Extract the archive files so the following paths exist:
 
 ```text
